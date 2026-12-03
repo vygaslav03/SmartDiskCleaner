@@ -16,6 +16,15 @@
 - **Fresh temp files** are judged by the later of modification and creation date (installers extract files with old dates).
 - **Winapp2:** an entry whose ExcludeKey can't be understood is skipped instead of being applied without the exclusion.
 
+### Fixed — stability
+- **No crash on exit.** Closing the window while a task could not stop in time (DISM, a hung network folder, an app being closed from the Memory page) destroyed a running thread — a fatal error in Qt 6 (0xC0000409). Tasks are now asked to stop all at once, the window waits up to 10 s, and a thread that is still busy is never destroyed. Finished task objects are released instead of piling up.
+- **DISM / Disk Cleanup:** the timeout now works even when the tool prints nothing, and cancelling stops waiting without killing the tool (DISM must not be interrupted; it finishes on its own).
+- **Single instance:** a second launch brings the open window to the front instead of starting a second copy that shares settings, history and quarantine. "Run as administrator" waits for the old instance to close.
+- **Memory recommendations:** heavy programs are counted per application (all processes of one exe), and "Close" is offered only for a program that has a window — before, recommendations for windowless processes (browser helpers, tray apps) could never succeed. Those are now advice only. Standby purge is suggested only under real memory pressure.
+- **Memory actions:** closing/terminating an app can be cancelled; standby purge shows real before/after numbers (fresh measurement instead of the monitor's cached sample).
+- Startup entries of Squirrel apps (Discord, Slack, Teams classic) are matched to the real exe; undo of an HKLM change is disabled without admin rights and shows a translated reason; undo only writes to StartupApproved keys.
+- `--memory-report` prints even on a non-UTF-8 console; the analyzer progress bar no longer freezes after the fast MFT mode falls back to the folder walk; expired quarantine is purged in the background after the window opens.
+
 ### Tests
 - Junction-based tests run without admin rights, so link/redirect protection is actually tested on Windows and in CI (+33 tests).
 

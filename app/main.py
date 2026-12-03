@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import os
 import platform
 import sys
 import traceback
@@ -69,6 +71,27 @@ def main() -> int:
     _install_excepthook()
     _set_app_user_model_id()
 
+    from PySide6.QtWidgets import QApplication
+
+    from app.utils.paths import data_dir
+    from app.utils.single_instance import AFTER_ELEVATION_FLAG, SingleInstance
+
+    app = QApplication(sys.argv)
+    # Один экземпляр: до чтения настроек и очистки просроченного карантина.
+    instance = SingleInstance(data_dir())
+    wait_ms = 15_000 if AFTER_ELEVATION_FLAG in sys.argv else 0
+    if not instance.acquire(wait_ms):
+        if instance.notify_running():
+            log.info("Программа уже запущена — показано существующее окно")
+            return 0
+        from PySide6.QtWidgets import QMessageBox
+
+        from app.utils.i18n import tr
+
+        set_language(load_settings().language)
+        QMessageBox.information(None, __app_name__, tr("app.already_running"))
+        return 0
+
     settings = load_settings()
     set_language(settings.language)
     try:
@@ -78,21 +101,12 @@ def main() -> int:
         set_extra_categories(winapp2.load_imported().categories)
     except Exception:  # noqa: BLE001 - повреждённый импорт не должен мешать запуску
         log.exception("Не удалось загрузить winapp2.ini")
-    try:
-        from app.core.quarantine import get_quarantine
-
-        get_quarantine().purge_expired(settings.quarantine_days)
-    except Exception:  # noqa: BLE001 - карантин не должен мешать запуску
-        log.exception("Не удалось очистить просроченный карантин")
-
     from PySide6.QtGui import QIcon
-    from PySide6.QtWidgets import QApplication
 
     from app.ui import theme
     from app.ui.main_window import MainWindow
     from app.utils.paths import resource_path
 
-    app = QApplication(sys.argv)
     app.setApplicationName(__app_name__)
     app.setApplicationVersion(__version__)
     icon = resource_path("assets/icon.ico")
@@ -102,6 +116,8 @@ def main() -> int:
 
     window = MainWindow(settings)
     window.show()
+    instance.listen(window.bring_to_front)
+    window.start_quarantine_purge()
     from app.utils import settings_store
 
     if settings_store.LOAD_ERROR_BACKUP is not None:
@@ -116,6 +132,16 @@ def main() -> int:
         )
     code = app.exec()
     log.info("Завершение работы, код %s", code)
+    instance.release()
+    from app.ui import workers
+
+    if workers.any_running() and not workers.wait_all(3000, process_events=False):
+        # Фоновый поток всё ещё занят (системный инструмент, зависший диск).
+        # Обычное завершение интерпретатора уничтожило бы работающий QThread —
+        # в Qt 6 это аварийное завершение. Выходим сразу: данные уже сохранены.
+        log.warning("Выход с незавершёнными фоновыми задачами")
+        logging.shutdown()
+        os._exit(int(code))
     return int(code)
 
 

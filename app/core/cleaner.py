@@ -193,8 +193,8 @@ class Cleaner:
                 continue
 
             if cat.kind == KIND_SYSTEM:
-                # Встроенные средства Windows. DISM нельзя прерывать, поэтому отмена
-                # учитывается только до запуска (проверено в начале цикла).
+                # Встроенные средства Windows. DISM нельзя прерывать: при отмене
+                # программа перестаёт ждать, а инструмент завершает работу сам.
                 def tool_progress(pct: float | None, _cat: str = cat.id, _done: int = processed) -> None:
                     progress(
                         {
@@ -209,7 +209,7 @@ class Cleaner:
                         force=True,
                     )
 
-                res = self.system_api.run(cat.id, scan_result.drive, tool_progress)
+                res = self.system_api.run(cat.id, scan_result.drive, tool_progress, cancel_event=cancel)
                 report.freed_bytes += res.freed
                 if res.ok:
                     report.tools_done.append(cat.id)

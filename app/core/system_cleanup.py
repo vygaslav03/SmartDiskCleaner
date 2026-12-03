@@ -9,8 +9,9 @@ TrustedInstaller, и единственный корректный способ 
 * Хранилище компонентов -> `Dism.exe /Online /Cleanup-Image /StartComponentCleanup`
   БЕЗ /ResetBase: установленные обновления по-прежнему можно удалить.
 
-Обе операции требуют прав администратора. DISM нельзя прерывать — отмена
-проверяется только до запуска.
+Обе операции требуют прав администратора. DISM нельзя прерывать: при отмене
+или по тайм-ауту программа лишь перестаёт ждать, а сам инструмент Windows
+продолжает работу и завершается сам (процесс никогда не убивается).
 """
 
 from __future__ import annotations
@@ -45,6 +46,11 @@ T_MISSING = "tool_unavailable"
 T_FAILED = "tool_failed"
 T_TIMEOUT = "tool_timeout"
 T_NOTHING = "tool_nothing"
+T_DETACHED = "tool_detached"  # отменено: инструмент Windows продолжает работу в фоне
+
+
+class ToolDetached(Exception):
+    """Ожидание инструмента прекращено по отмене; процесс продолжает работать."""
 
 
 @dataclass
@@ -68,8 +74,37 @@ class ProcessRunner(Protocol):
     def __call__(self, args: list[str], on_line: Callable[[str], None], timeout: float) -> int: ...
 
 
-def run_process(args: list[str], on_line: Callable[[str], None], timeout: float) -> int:
-    """Запускает консольную утилиту без окна и построчно отдаёт её вывод."""
+def _pump_output(stream, on_line: Callable[[str], None]) -> None:
+    buf = ""
+    try:
+        while True:
+            ch = stream.read(1)
+            if ch == "":
+                break
+            if ch in "\r\n":  # DISM рисует прогресс через \r
+                if buf.strip():
+                    on_line(buf)
+                buf = ""
+            else:
+                buf += ch
+        if buf.strip():
+            on_line(buf)
+    except (OSError, ValueError):
+        pass
+
+
+def run_process(
+    args: list[str],
+    on_line: Callable[[str], None],
+    timeout: float,
+    cancel: threading.Event | None = None,
+) -> int:
+    """Запускает консольную утилиту без окна и построчно отдаёт её вывод.
+
+    Вывод читается в отдельном потоке, поэтому тайм-аут и отмена срабатывают, даже
+    если утилита надолго замолчала. Процесс при этом НЕ убивается (DISM нельзя
+    прерывать): TimeoutExpired / ToolDetached означают «перестали ждать».
+    """
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     encoding = "oem" if IS_WINDOWS else "utf-8"
     proc = subprocess.Popen(  # noqa: S603 - аргументы фиксированы, без shell
@@ -84,23 +119,25 @@ def run_process(args: list[str], on_line: Callable[[str], None], timeout: float)
     )
     deadline = time.monotonic() + timeout
     assert proc.stdout is not None
-    buf = ""
+    reader = threading.Thread(target=_pump_output, args=(proc.stdout, on_line), daemon=True)
+    reader.start()
     while True:
-        ch = proc.stdout.read(1)
-        if ch == "":
+        try:
+            code = proc.wait(timeout=0.25)
             break
-        if ch in "\r\n":  # DISM рисует прогресс через \r
-            if buf.strip():
-                on_line(buf)
-            buf = ""
-        else:
-            buf += ch
+        except subprocess.TimeoutExpired:
+            pass
+        if cancel is not None and cancel.is_set():
+            log.warning("Ожидание %s прекращено по отмене, процесс продолжает работу", args[0])
+            raise ToolDetached(args[0])
         if time.monotonic() > deadline:
-            proc.kill()
+            log.warning("%s не завершился за %.0f с, процесс продолжает работу", args[0], timeout)
             raise subprocess.TimeoutExpired(args, timeout)
-    if buf.strip():
-        on_line(buf)
-    return proc.wait(timeout=max(1.0, deadline - time.monotonic()))
+    reader.join(timeout=5)
+    return code
+
+
+run_process.supports_cancel = True  # type: ignore[attr-defined]
 
 
 def parse_percent(line: str) -> float | None:
@@ -130,8 +167,21 @@ class SystemCleanup:
         self._run = runner
         self._is_admin = is_admin or _is_admin
         self._system_drive = system_drive
-        self._free = free_space or (lambda d: shutil.disk_usage(d).free)
+        self._free_raw = free_space or (lambda d: shutil.disk_usage(d).free)
         self.enabled = enabled
+        self._cancel: threading.Event | None = None
+
+    def _free(self, drive: str) -> int:
+        try:
+            return int(self._free_raw(drive))
+        except OSError as exc:
+            log.warning("Не удалось узнать свободное место на %s: %s", drive, exc)
+            return 0
+
+    def _call(self, args: list[str], on_line: Callable[[str], None], timeout: float) -> int:
+        if getattr(self._run, "supports_cancel", False):
+            return self._run(args, on_line, timeout, cancel=self._cancel)
+        return self._run(args, on_line, timeout)
 
     # ------------------------------------------------------------- general
     def _on_system_drive(self, drive: str | None) -> bool:
@@ -190,7 +240,14 @@ class SystemCleanup:
         return m
 
     # ------------------------------------------------------------- cleaning
-    def run(self, cat_id: str, drive: str | None, progress: Callable[[float | None], None]) -> ToolResult:
+    def run(
+        self,
+        cat_id: str,
+        drive: str | None,
+        progress: Callable[[float | None], None],
+        cancel_event: threading.Event | None = None,
+    ) -> ToolResult:
+        self._cancel = cancel_event
         if not self.enabled or not self._on_system_drive(drive):
             return ToolResult(False, code=T_NOTHING)
         if not self._is_admin():
@@ -217,7 +274,9 @@ class SystemCleanup:
 
         log.info("Запуск DISM StartComponentCleanup")
         try:
-            code = self._run([dism, "/Online", "/Cleanup-Image", "/StartComponentCleanup"], on_line, DISM_TIMEOUT)
+            code = self._call([dism, "/Online", "/Cleanup-Image", "/StartComponentCleanup"], on_line, DISM_TIMEOUT)
+        except ToolDetached:
+            return ToolResult(False, code=T_DETACHED)
         except subprocess.TimeoutExpired:
             return ToolResult(False, code=T_TIMEOUT)
         except OSError as exc:
@@ -243,7 +302,9 @@ class SystemCleanup:
         progress(None)
         log.info("Запуск cleanmgr /sagerun:%d (Previous Installations)", SAGESET_ID)
         try:
-            code = self._run([cleanmgr, f"/sagerun:{SAGESET_ID}"], lambda _l: None, CLEANMGR_TIMEOUT)
+            code = self._call([cleanmgr, f"/sagerun:{SAGESET_ID}"], lambda _l: None, CLEANMGR_TIMEOUT)
+        except ToolDetached:
+            return ToolResult(False, code=T_DETACHED)
         except subprocess.TimeoutExpired:
             return ToolResult(False, code=T_TIMEOUT)
         except OSError as exc:
