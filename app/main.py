@@ -102,6 +102,18 @@ def main() -> int:
 
     window = MainWindow(settings)
     window.show()
+    from app.utils import settings_store
+
+    if settings_store.LOAD_ERROR_BACKUP is not None:
+        from PySide6.QtWidgets import QMessageBox
+
+        from app.utils.i18n import tr
+
+        QMessageBox.warning(
+            window,
+            tr("settings.corrupt_title"),
+            tr("settings.corrupt_text", backup=str(settings_store.LOAD_ERROR_BACKUP)),
+        )
     code = app.exec()
     log.info("Завершение работы, код %s", code)
     return int(code)

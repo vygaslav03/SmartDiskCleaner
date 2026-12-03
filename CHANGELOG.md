@@ -1,5 +1,24 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed — data safety
+- **Junction redirect on long paths.** For paths longer than 260 characters the "path goes through a link/junction" check silently passed, so a parent folder swapped for a junction after the scan could make the cleaner delete a file outside the cleaned folder. Path resolution now fails closed, and every delete or quarantine move is done on one open file handle whose real path is checked first (`app/core/fileops.py`), so swapping folders after the check has no effect.
+- **"Recycle Bin" mode could delete permanently.** Windows silently deletes files that do not fit into the Recycle Bin (over its maximum size, network/removable drives, Recycle Bin disabled). Such files are now not deleted at all and are reported with a clear reason.
+- **Quarantine and other drives.** Files on another volume cannot be quarantined; the confirmation dialog now says how many will be deleted permanently, and the result shows it. Volumes mounted into a folder are detected correctly.
+- **Quarantine survives a crash.** Each move is journaled before it happens; an interrupted clean-up is recovered from the journal instead of leaving unrestorable files. The manifest is written atomically. Leftover unreadable session folders are removed after the retention period.
+- **Quarantine unavailable no longer aborts the clean-up** — files are left untouched with a reason.
+- **Restore never overwrites** (atomic rename instead of check-then-replace), refuses to restore through a junction and into protected folders (a tampered manifest can't plant files into system folders when the app runs elevated).
+- **Corrupt `settings.json`** is backed up and the user is warned that exclusions are not active, instead of silently dropping them.
+- **Data folder** no longer depends on whether the exe folder is writable (normal and "run as administrator" launches used different settings). The exe now uses `%LOCALAPPDATA%\DiskCleaner`; portable mode is enabled by a `portable.txt` file next to the exe. Existing settings next to the exe are copied over once.
+- **The app no longer cleans its own files**: the unpacked onefile build in `%TEMP%\_MEI…`, its data folder and the quarantine are always excluded.
+- **Duplicates:** the copy that is kept is re-checked (size, date and content samples) before the other copy is deleted.
+- **Fresh temp files** are judged by the later of modification and creation date (installers extract files with old dates).
+- **Winapp2:** an entry whose ExcludeKey can't be understood is skipped instead of being applied without the exclusion.
+
+### Tests
+- Junction-based tests run without admin rights, so link/redirect protection is actually tested on Windows and in CI (+33 tests).
+
 ## [1.1.0] — 2026-10-14
 
 ### Added

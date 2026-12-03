@@ -95,7 +95,7 @@ class TestMoveAndRestore(QuarantineTestBase):
         self.make_file("Local/App/Cache/a.bin", 10)
         result = self.scan()
         writer = self.store.new_session(["app"])
-        with mock.patch.object(q.os, "replace", side_effect=PermissionError(13, "denied")):
+        with mock.patch.object(q, "move_verified", return_value="access_denied"):
             report = Cleaner(self.policy, recycle_api=FakeRecycle()).clean_junk(result, ["app"], quarantine=writer)
         self.assertEqual(report.quarantined_files, 0)
         self.assertEqual(report.failed_count, 1)

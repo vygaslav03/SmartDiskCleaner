@@ -599,11 +599,34 @@ class CleanerPage(QWidget):
         notes = sorted({tr(c.category.note) for c in selected if c.category.note})
         if any(c.category.kind == KIND_SYSTEM for c in selected):
             notes.insert(0, tr("confirm.system_tools"))
-        if any(c.category.kind == KIND_FILES for c in selected):
-            if self.settings.quarantine_enabled:
-                notes.insert(0, tr("confirm.quarantine_on", days=self.settings.quarantine_days))
+        quarantine = None
+        has_files = any(c.category.kind == KIND_FILES for c in selected)
+        if has_files and self.settings.quarantine_enabled:
+            from app.core.quarantine import get_quarantine
+
+            quarantine = get_quarantine().new_session([c.category.id for c in selected])
+            if not quarantine.available():
+                quarantine = None
+                notes.insert(0, tr("confirm.quarantine_unavailable"))
             else:
-                notes.insert(0, tr("confirm.quarantine_off"))
+                # Карантин работает переименованием в пределах тома: файлы с других
+                # дисков будут удалены навсегда — говорим об этом заранее.
+                other = [
+                    i
+                    for c in selected
+                    if c.category.kind == KIND_FILES
+                    for i in c.effective_items
+                    if not quarantine.same_volume(i.path)
+                ]
+                if other:
+                    notes.insert(
+                        0,
+                        tr("confirm.quarantine_other_drive", count=len(other),
+                           size=format_size(sum(i.size for i in other))),
+                    )
+                notes.insert(0, tr("confirm.quarantine_on", days=self.settings.quarantine_days))
+        elif has_files:
+            notes.insert(0, tr("confirm.quarantine_off"))
         title = tr("btn.smart_clean") if smart else tr("confirm.title")
         dlg = ConfirmDeleteDialog(
             title,
@@ -625,11 +648,6 @@ class CleanerPage(QWidget):
         self.progress.setVisible(True)
         self.status.setText(tr("clean.cleaning_start"))
         self._cleaning_ids = [c.category.id for c in selected]
-        quarantine = None
-        if self.settings.quarantine_enabled:
-            from app.core.quarantine import get_quarantine
-
-            quarantine = get_quarantine().new_session(self._cleaning_ids)
         self._task = Task(
             self,
             cleaner.clean_junk,
@@ -735,6 +753,12 @@ class CleanerPage(QWidget):
                 count=report.quarantined_files,
                 size=format_size(report.quarantined_bytes),
                 days=self.settings.quarantine_days,
+            )
+        if report.other_drive_files:
+            text += "\n" + tr(
+                "clean.other_drive_deleted",
+                count=report.other_drive_files,
+                size=format_size(report.other_drive_bytes),
             )
         text += "\n" + tr("clean.deleted_files", count=report.deleted_files)
         if report.failed_count:

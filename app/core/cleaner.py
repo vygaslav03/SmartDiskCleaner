@@ -15,6 +15,7 @@ from typing import Callable, Iterable, Sequence
 
 from app.core import recycle_bin
 from app.core.categories import KIND_FILES, KIND_RECYCLE, KIND_SYSTEM
+from app.core.fileops import remove_verified
 from app.core.safety import (
     R_LAST_COPY,
     R_NOT_FOUND,
@@ -27,13 +28,12 @@ from app.models.file_item import DuplicateGroup, FileItem
 from app.models.scan_result import ScanResult
 from app.utils.logger import get_logger
 from app.utils.winpaths import (
-    FILE_ATTRIBUTE_READONLY,
-    file_attributes,
     is_reparse_or_link,
     is_within,
     long_path,
     normalize,
     real_normalized,
+    real_normalized_strict,
 )
 
 log = get_logger("cleaner")
@@ -68,6 +68,9 @@ class CleanReport:
     quarantined_files: int = 0
     quarantined_bytes: int = 0
     quarantine_session: str = ""
+    # Карантин включён, но файлы с другого тома удалены навсегда (перенести нельзя).
+    other_drive_files: int = 0
+    other_drive_bytes: int = 0
 
     @property
     def failed_count(self) -> int:
@@ -92,36 +95,13 @@ def _classify_os_error(exc: OSError) -> str:
 
 
 def remove_file_permanently(path: str) -> str | None:
-    """Удаляет один файл. None — успех, иначе код причины. Исключения не пробрасываются."""
-    lp = long_path(path)
-    try:
-        os.remove(lp)
-        return None
-    except FileNotFoundError:
-        return R_NOT_FOUND
-    except PermissionError as exc:
-        reason = _classify_os_error(exc)
-        if reason == E_LOCKED:
-            return reason
-        # Возможно, у файла атрибут «Только чтение» — снимаем его и пробуем ещё раз.
-        try:
-            st = os.lstat(lp)
-            if is_reparse_or_link(st):
-                return E_ACCESS_DENIED
-            readonly = bool(file_attributes(st) & FILE_ATTRIBUTE_READONLY) or not (
-                st.st_mode & stat.S_IWRITE
-            )
-            if not readonly:
-                return reason
-            os.chmod(lp, stat.S_IWRITE | stat.S_IREAD)
-            os.remove(lp)
-            return None
-        except FileNotFoundError:
-            return R_NOT_FOUND
-        except OSError as exc2:
-            return _classify_os_error(exc2)
-    except OSError as exc:
-        return _classify_os_error(exc)
+    """Удаляет один файл. None — успех, иначе код причины. Исключения не пробрасываются.
+
+    Удаление идёт через открытый дескриптор с проверкой настоящего пути
+    (см. fileops): подмена папки на junction после проверки не уведёт удаление
+    за пределы разрешённой папки. Атрибут «Только чтение» снимается там же.
+    """
+    return remove_verified(path)
 
 
 def send_to_trash(path: str) -> str | None:
@@ -150,11 +130,15 @@ class Cleaner:
         remover: Callable[[str], str | None] = remove_file_permanently,
         trasher: Callable[[str], str | None] = send_to_trash,
         system_api=None,
+        trash_check: Callable[..., str | None] | None = None,
     ) -> None:
         self.policy = policy
         self.recycle_api = recycle_api
         self._remove = remover
         self._trash = trasher
+        # Проверка «попадёт ли файл в Корзину». Без неё Shell молча удаляет навсегда
+        # файлы, которые в Корзину не помещаются (или с дисков без Корзины).
+        self._trash_check = trash_check if trash_check is not None else recycle_bin.trash_refusal
         if system_api is None:
             from app.core.system_cleanup import SystemCleanup
 
@@ -275,6 +259,12 @@ class Cleaner:
             if report.cancelled:
                 break
 
+        if quarantine is not None:
+            close = getattr(quarantine, "close", None)
+            if close is not None:
+                close()  # финальный manifest, журнал сбоя больше не нужен
+            report.other_drive_files = getattr(quarantine, "other_drive", 0)
+            report.other_drive_bytes = getattr(quarantine, "other_drive_bytes", 0)
         if quarantine is not None and quarantine.entries:
             report.quarantine_session = quarantine.session_id
             log.info("В карантин перенесено %d файлов (%d байт), сессия %s",
@@ -330,7 +320,7 @@ class Cleaner:
         # Сначала самые глубокие
         for d in sorted(candidates, key=lambda p: p.count(os.sep), reverse=True):
             try:
-                if real_normalized(d) != normalize(d):
+                if real_normalized_strict(d) != normalize(d):
                     continue
                 st = os.lstat(long_path(d))
                 if is_reparse_or_link(st) or not stat.S_ISDIR(st.st_mode):
@@ -372,6 +362,7 @@ class Cleaner:
         if duplicate_groups is not None:
             blocked = self._duplicate_guard(selected, duplicate_groups)
 
+        trash_cache: dict = {}
         log.info("Удаление пользовательских файлов: %d шт., режим=%s", len(selected), mode)
         for n, item in enumerate(selected, start=1):
             if cancel.is_set():
@@ -385,8 +376,12 @@ class Cleaner:
                 reason = blocked[key]
             else:
                 reason = self.policy.check_before_delete(item, rules)
-            if reason is None:
-                reason = self._trash(item.path) if mode == MODE_RECYCLE else self._remove(item.path)
+            if reason is None and mode == MODE_RECYCLE:
+                reason = self._trash_check(item.path, item.size, trash_cache)
+                if reason is None:
+                    reason = self._trash(item.path)
+            elif reason is None:
+                reason = self._remove(item.path)
             if reason is None:
                 report.deleted_files += 1
                 report.freed_bytes += item.size
@@ -417,25 +412,51 @@ class Cleaner:
     def _duplicate_guard(
         selected: Sequence[FileItem], groups: Sequence[DuplicateGroup]
     ) -> dict[str, str]:
-        """Возвращает {путь: причина} для файлов, удалять которые нельзя (последняя копия)."""
+        """Возвращает {путь: причина} для файлов, удалять которые нельзя (последняя копия).
+
+        Остающаяся копия должна быть той же, что при поиске: тот же размер, та же
+        дата изменения и совпадающее содержимое начала и конца файла с удаляемой
+        копией. Иначе (копию изменили после поиска) удаление «дубликата» уничтожило
+        бы последний экземпляр исходных данных.
+        """
         selected_keys = {normalize(i.path) for i in selected}
         blocked: dict[str, str] = {}
         for group in groups:
             keys = [normalize(i.path) for i in group.items]
-            chosen = [k for k in keys if k in selected_keys]
+            chosen = [i for i, k in zip(group.items, keys, strict=True) if k in selected_keys]
             if not chosen:
                 continue
             keepers = [i for i, k in zip(group.items, keys, strict=True) if k not in selected_keys]
-            alive = False
-            for keeper in keepers:
-                try:
-                    st = os.stat(long_path(keeper.path))
-                    if st.st_size == group.size:
-                        alive = True
-                        break
-                except OSError:
-                    continue
-            if not alive:
-                for k in chosen:
-                    blocked[k] = R_LAST_COPY
+            if not any(_same_content(keeper, chosen[0], group.size) for keeper in keepers):
+                for item in chosen:
+                    blocked[normalize(item.path)] = R_LAST_COPY
         return blocked
+
+
+_SAMPLE = 64 * 1024
+_MTIME_TOLERANCE = 2.0
+
+
+def _read_samples(path: str, size: int) -> bytes | None:
+    try:
+        with open(long_path(path), "rb") as fh:
+            head = fh.read(_SAMPLE)
+            if size > 2 * _SAMPLE:
+                fh.seek(size - _SAMPLE)
+                return head + fh.read(_SAMPLE)
+            return head + fh.read()
+    except OSError:
+        return None
+
+
+def _same_content(keeper: FileItem, victim: FileItem, size: int) -> bool:
+    """Остающаяся копия не изменилась после поиска и совпадает с удаляемой."""
+    try:
+        st = os.stat(long_path(keeper.path))
+    except (OSError, ValueError):
+        return False
+    if st.st_size != size or abs(st.st_mtime - keeper.mtime) > _MTIME_TOLERANCE:
+        return False
+    a = _read_samples(keeper.path, size)
+    b = _read_samples(victim.path, size)
+    return a is not None and a == b

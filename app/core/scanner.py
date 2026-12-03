@@ -31,6 +31,14 @@ log = get_logger("scanner")
 ProgressCallback = Callable[[dict], None]
 
 
+def _fresh_time(st: os.stat_result) -> float:
+    """Последнее из: дата изменения, дата создания (Windows) / изменения inode."""
+    birth = getattr(st, "st_birthtime", None)
+    if birth is None:
+        birth = st.st_ctime  # на Windows (Python < 3.12) это дата создания
+    return max(st.st_mtime, birth or 0.0)
+
+
 class Throttle:
     """Ограничивает частоту вызова progress-колбэка (не чаще interval секунд)."""
 
@@ -263,7 +271,10 @@ class JunkScanner:
                         continue
                     if excludes and self._is_excluded(norm, excludes):
                         continue
-                    if rule.min_age_seconds and now - st.st_mtime < rule.min_age_seconds:
+                    # «Свежесть» — по самой поздней из дат изменения и создания:
+                    # установщики и архиваторы при распаковке в %TEMP% сохраняют
+                    # старую дату изменения, но дата создания у файла новая.
+                    if rule.min_age_seconds and now - _fresh_time(st) < rule.min_age_seconds:
                         cres.skipped_recent += 1
                         # Файл «занят» этой категорией: другая (например, импортированная)
                         # категория не должна подобрать его в обход защиты свежих файлов.

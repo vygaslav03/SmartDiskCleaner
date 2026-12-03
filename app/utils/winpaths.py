@@ -175,6 +175,21 @@ def real_normalized(path: str) -> str:
     return normalize(resolved)
 
 
+def real_normalized_strict(path: str) -> str | None:
+    """Как real_normalized, но для СУЩЕСТВУЮЩЕГО пути и без «тихой» деградации.
+
+    os.path.realpath(strict=False) на путях длиннее MAX_PATH (без LongPathsEnabled)
+    молча возвращает путь как есть — junction в середине пути при этом не раскрывается.
+    Здесь путь раскрывается с префиксом \\\\?\\, а при любой ошибке возвращается None:
+    вызывающий код должен считать такой путь небезопасным (fail closed).
+    """
+    try:
+        resolved = os.path.realpath(long_path(strip_long_prefix(path)), strict=True)
+    except (OSError, ValueError):
+        return None
+    return normalize(resolved)
+
+
 def is_within(child: str, parent: str, strict: bool = False) -> bool:
     """True, если child лежит внутри parent. Оба пути должны быть нормализованы.
 
