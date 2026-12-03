@@ -1,5 +1,33 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed — data safety
+- **Junction redirect on long paths.** For paths longer than 260 characters the "path goes through a link/junction" check silently passed, so a parent folder swapped for a junction after the scan could make the cleaner delete a file outside the cleaned folder. Path resolution now fails closed, and every delete or quarantine move is done on one open file handle whose real path is checked first (`app/core/fileops.py`), so swapping folders after the check has no effect.
+- **"Recycle Bin" mode could delete permanently.** Windows silently deletes files that do not fit into the Recycle Bin (over its maximum size, network/removable drives, Recycle Bin disabled). Such files are now not deleted at all and are reported with a clear reason.
+- **Quarantine and other drives.** Files on another volume cannot be quarantined; the confirmation dialog now says how many will be deleted permanently, and the result shows it. Volumes mounted into a folder are detected correctly.
+- **Quarantine survives a crash.** Each move is journaled before it happens; an interrupted clean-up is recovered from the journal instead of leaving unrestorable files. The manifest is written atomically. Leftover unreadable session folders are removed after the retention period.
+- **Quarantine unavailable no longer aborts the clean-up** — files are left untouched with a reason.
+- **Restore never overwrites** (atomic rename instead of check-then-replace), refuses to restore through a junction and into protected folders (a tampered manifest can't plant files into system folders when the app runs elevated).
+- **Corrupt `settings.json`** is backed up and the user is warned that exclusions are not active, instead of silently dropping them.
+- **Data folder** no longer depends on whether the exe folder is writable (normal and "run as administrator" launches used different settings). The exe now uses `%LOCALAPPDATA%\DiskCleaner`; portable mode is enabled by a `portable.txt` file next to the exe. Existing settings next to the exe are copied over once.
+- **The app no longer cleans its own files**: the unpacked onefile build in `%TEMP%\_MEI…`, its data folder and the quarantine are always excluded.
+- **Duplicates:** the copy that is kept is re-checked (size, date and content samples) before the other copy is deleted.
+- **Fresh temp files** are judged by the later of modification and creation date (installers extract files with old dates).
+- **Winapp2:** an entry whose ExcludeKey can't be understood is skipped instead of being applied without the exclusion.
+
+### Fixed — stability
+- **No crash on exit.** Closing the window while a task could not stop in time (DISM, a hung network folder, an app being closed from the Memory page) destroyed a running thread — a fatal error in Qt 6 (0xC0000409). Tasks are now asked to stop all at once, the window waits up to 10 s, and a thread that is still busy is never destroyed. Finished task objects are released instead of piling up.
+- **DISM / Disk Cleanup:** the timeout now works even when the tool prints nothing, and cancelling stops waiting without killing the tool (DISM must not be interrupted; it finishes on its own).
+- **Single instance:** a second launch brings the open window to the front instead of starting a second copy that shares settings, history and quarantine. "Run as administrator" waits for the old instance to close.
+- **Memory recommendations:** heavy programs are counted per application (all processes of one exe), and "Close" is offered only for a program that has a window — before, recommendations for windowless processes (browser helpers, tray apps) could never succeed. Those are now advice only. Standby purge is suggested only under real memory pressure.
+- **Memory actions:** closing/terminating an app can be cancelled; standby purge shows real before/after numbers (fresh measurement instead of the monitor's cached sample).
+- Startup entries of Squirrel apps (Discord, Slack, Teams classic) are matched to the real exe; undo of an HKLM change is disabled without admin rights and shows a translated reason; undo only writes to StartupApproved keys.
+- `--memory-report` prints even on a non-UTF-8 console; the analyzer progress bar no longer freezes after the fast MFT mode falls back to the folder walk; expired quarantine is purged in the background after the window opens.
+
+### Tests
+- Junction-based tests run without admin rights, so link/redirect protection is actually tested on Windows and in CI (+33 tests).
+
 ## [1.1.0] — 2026-10-14
 
 ### Added

@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import os
+import re
 import struct
 import time
 from dataclasses import dataclass
@@ -79,6 +80,7 @@ def disabled_flag(now: float | None = None) -> bytes:
 
 
 ENABLED_FLAG = bytes([2]) + bytes(11)
+_PROCESS_START_RE = re.compile(r'--processStart(?:AndWait)?\s+("?[^"\s]+\.exe"?)', re.IGNORECASE)
 
 
 def exe_name_from_command(command: str) -> str:
@@ -94,6 +96,11 @@ def exe_name_from_command(command: str) -> str:
         idx = lower.find(".exe")
         path = cmd[: idx + 4] if idx >= 0 else cmd.split()[0]
     name = path.replace("/", "\\").rsplit("\\", 1)[-1]
+    # Squirrel: '...\\Update.exe --processStart Discord.exe' — запускается Discord.exe,
+    # а Update.exe лишь лаунчер; память и процессы надо искать по Discord.exe.
+    m = _PROCESS_START_RE.search(cmd)
+    if m and name.lower() == "update.exe":
+        return m.group(1).strip('"')
     return name if name.lower().endswith(".exe") else ""
 
 
@@ -149,8 +156,26 @@ def set_enabled(reg: Registry, item: StartupItem, enabled: bool) -> dict:
     return {"hive": hive, "path": path, "name": name, "previous": previous.hex() if previous is not None else None}
 
 
+def undo_target_valid(data: dict) -> bool:
+    """Данные отмены берутся из файла журнала, который может изменить любая программа
+    пользователя. Запущенная от администратора программа не должна по такой записи
+    писать в произвольный ключ HKLM — разрешены только ключи StartupApproved."""
+    allowed = {item_path for _, _, _, item_path in LOCATIONS.values()}
+    path = str(data.get("path", ""))
+    prefix = APPROVED + "\\"
+    return (
+        data.get("hive") in (HKCU, HKLM)
+        and path.startswith(prefix)
+        and path[len(prefix):] in allowed
+        and isinstance(data.get("name"), str)
+        and bool(data.get("name"))
+    )
+
+
 def undo(reg: Registry, data: dict) -> None:
     """Возвращает флаг в состояние до изменения (или удаляет, если флага не было)."""
+    if not undo_target_valid(data):
+        raise ValueError("invalid undo target")
     previous = data.get("previous")
     if previous is None:
         reg.delete(data["hive"], data["path"], data["name"])

@@ -93,19 +93,48 @@ def settings_path() -> Path:
     return data_dir() / "settings.json"
 
 
+# Путь к копии повреждённого файла настроек, если при последней загрузке он был
+# нечитаем. Интерфейс показывает предупреждение: исключения пользователя в этот
+# момент не действуют, и об этом нельзя молчать.
+LOAD_ERROR_BACKUP: Path | None = None
+
+
+def _backup_corrupt(path: Path) -> Path | None:
+    import shutil
+    import time
+
+    backup = path.with_name(f"{path.stem}.bad-{time.strftime('%Y%m%d-%H%M%S')}{path.suffix}")
+    try:
+        shutil.copy2(path, backup)
+        return backup
+    except OSError as exc:
+        log.error("Не удалось сохранить копию повреждённых настроек: %s", exc)
+        return None
+
+
 def load_settings(path: Path | None = None) -> Settings:
+    global LOAD_ERROR_BACKUP
     path = path or settings_path()
     try:
         with open(path, "r", encoding="utf-8") as fh:
             raw = json.load(fh)
         if not isinstance(raw, dict):
             raise ValueError("settings root is not an object")
+        # Списки исключений неверного типа — тоже повреждение: молча выбросить их
+        # значит начать чистить то, что пользователь просил не трогать.
+        for key in ("exclusions", "duplicate_folders"):
+            if key in raw and not isinstance(raw[key], list):
+                raise ValueError(f"{key} is not a list")
         known = {f.name for f in fields(Settings)}
+        LOAD_ERROR_BACKUP = None
         return Settings(**{k: v for k, v in raw.items() if k in known}).validate()
     except FileNotFoundError:
+        LOAD_ERROR_BACKUP = None
         return Settings().validate()
     except (OSError, ValueError, TypeError, UnicodeDecodeError) as exc:
         log.warning("Не удалось прочитать настройки (%s), используются значения по умолчанию", exc)
+        # Копия до того, как следующее сохранение перезапишет файл значениями по умолчанию.
+        LOAD_ERROR_BACKUP = _backup_corrupt(path) or path
         return Settings().validate()
 
 

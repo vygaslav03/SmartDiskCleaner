@@ -272,6 +272,8 @@ class AnalyzerPage(QWidget):
             self.progress.setValue(pct)
             self.status.setText(tr("an.mft_progress", percent=pct, records=_num(p.get("files", 0))))
             return
+        if self.progress.maximum() != 0:
+            self.progress.setRange(0, 0)  # MFT не удался — обход папок без процентов
         current = p.get("current", "")
         if len(current) > 90:
             current = "…" + current[-88:]

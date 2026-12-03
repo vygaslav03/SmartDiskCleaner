@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from typing import Callable
 
@@ -75,8 +76,26 @@ def _record(journal: ActionJournal | None, entry: JournalEntry) -> JournalEntry:
 # ------------------------------------------------------------------ processes
 
 
+def _wait_exit(proc, timeout: float, cancel: threading.Event | None) -> bool:
+    """Ждёт завершения процесса короткими порциями, чтобы отмена (закрытие окна
+    программы) не блокировалась на весь тайм-аут. True — процесс завершился."""
+    psutil = _psutil()
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            proc.wait(timeout=min(0.25, max(0.0, deadline - time.monotonic())))
+            return True
+        except psutil.NoSuchProcess:
+            return True
+        except psutil.TimeoutExpired:
+            pass
+        if time.monotonic() >= deadline or (cancel is not None and cancel.is_set()):
+            return False
+
+
 def close_app(pid: int, create_time: float, timeout: float = 10.0, journal: ActionJournal | None = None,
-              post_close: Callable[[int], int] = winapi.post_close_to_windows) -> JournalEntry:
+              post_close: Callable[[int], int] = winapi.post_close_to_windows,
+              cancel: threading.Event | None = None) -> JournalEntry:
     """Мягкое закрытие: WM_CLOSE окнам — программа может спросить о сохранении."""
     proc = get_verified_process(pid, create_time)
     name = proc.name()
@@ -84,20 +103,13 @@ def close_app(pid: int, create_time: float, timeout: float = 10.0, journal: Acti
     sent = post_close(pid)
     if sent == 0:
         return _record(journal, new_entry(ActionKind.CLOSE_APP, name, False, "no_window", before=before))
-    psutil = _psutil()
-    try:
-        proc.wait(timeout=timeout)
-        closed = True
-    except psutil.TimeoutExpired:
-        closed = False
-    except psutil.NoSuchProcess:
-        closed = True
+    closed = _wait_exit(proc, timeout, cancel)
     msg = "closed" if closed else "still_running"
     return _record(journal, new_entry(ActionKind.CLOSE_APP, name, closed, msg, before=before))
 
 
 def terminate(pid: int, create_time: float, timeout: float = 5.0,
-              journal: ActionJournal | None = None) -> JournalEntry:
+              journal: ActionJournal | None = None, cancel: threading.Event | None = None) -> JournalEntry:
     """Принудительное завершение. Несохранённые данные программы будут потеряны."""
     proc = get_verified_process(pid, create_time)
     name = proc.name()
@@ -105,12 +117,10 @@ def terminate(pid: int, create_time: float, timeout: float = 5.0,
     psutil = _psutil()
     try:
         proc.terminate()
-        proc.wait(timeout=timeout)
-        ok, msg = True, "terminated"
+        ok = _wait_exit(proc, timeout, cancel)
+        msg = "terminated" if ok else "still_running"
     except psutil.NoSuchProcess:
         ok, msg = True, "terminated"
-    except psutil.TimeoutExpired:
-        ok, msg = False, "still_running"
     except psutil.AccessDenied:
         ok, msg = False, "access_denied"
     return _record(journal, new_entry(ActionKind.TERMINATE, name, ok, msg, before=before))
@@ -147,7 +157,8 @@ def purge_standby(low_priority_only: bool, snapshot: Callable[[], SystemMemory],
         ok, msg = True, "low_priority" if low_priority_only else "all"
     except (OSError, PermissionError) as exc:
         ok, msg = False, str(exc)
-    time.sleep(0.3)
+    # «После» — новое измерение (не кэш монитора) и с паузой, чтобы счётчики обновились.
+    time.sleep(1.0)
     a = snapshot()
 
     def lists(s: SystemMemory) -> dict:
@@ -173,13 +184,21 @@ def set_startup(item: startup_mod.StartupItem, enabled: bool, is_admin: bool,
     return _record(journal, entry)
 
 
+def _is_admin() -> bool:
+    from app.utils.permissions import is_admin
+
+    return is_admin()
+
+
 def undo_entry(entry: JournalEntry, reg: startup_mod.Registry | None = None,
-               journal: ActionJournal | None = None) -> bool:
+               journal: ActionJournal | None = None, is_admin: bool | None = None) -> bool:
     if not entry.can_undo:
         raise ActionRefused("cannot_undo")
     data = entry.undo or {}
-    if data.get("type") != "startup":
+    if data.get("type") != "startup" or not startup_mod.undo_target_valid(data):
         raise ActionRefused("cannot_undo")
+    if data.get("hive") == startup_mod.HKLM and not (is_admin if is_admin is not None else _is_admin()):
+        raise ActionRefused("needs_admin")
     startup_mod.undo(reg or startup_mod.WinRegistry(), data)
     j = journal or get_journal()
     j.mark_undone(entry.id)

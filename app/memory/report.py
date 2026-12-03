@@ -148,9 +148,14 @@ def run_report() -> int:
         path = None
     if sys.stdout is not None:
         try:
+            # Консоль/перенаправление в cp1252 не умеет «≈ — ≤ −»: заменяем такие
+            # символы, а не теряем весь отчёт.
+            reconfigure = getattr(sys.stdout, "reconfigure", None)
+            if reconfigure is not None:
+                reconfigure(errors="replace")
             print(text)
             if path:
                 print(f"\nSaved: {path}")
-        except UnicodeEncodeError:
+        except (UnicodeEncodeError, OSError, ValueError):
             pass
     return 0 if lines and lines[0] != "REPORT FAILED" else 1

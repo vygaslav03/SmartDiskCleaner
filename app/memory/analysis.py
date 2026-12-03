@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 import statistics
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Iterable, Sequence
 
 from app.memory.history import SystemPoint
@@ -255,6 +255,7 @@ def build_recommendations(
     under_pressure = assessment.severity >= Severity.WARNING
     by_key = {p.key: p for p in processes}
     used: set[tuple[int, float]] = set()
+    groups = _app_groups(processes)
 
     # 1. Файл подкачки — только совет, ничего не меняем.
     if pagefile is not None and pagefile.known:
@@ -271,30 +272,48 @@ def build_recommendations(
         p = by_key.get(key)
         params = {"rate": leak.slope_bytes_per_hour, "growth": leak.growth, "minutes": leak.window_sec / 60}
         if p is not None and not p.protected:
-            recs.append(Recommendation(ActionKind.CLOSE_APP, "leak", params, p.pid, p.create_time, p.name,
-                                       priority=90 if under_pressure else 60))
+            # Закрыть можно только процесс с окном. Утечка часто во вспомогательном
+            # процессе (вкладка браузера) — тогда закрываем окно владельца программы.
+            owner = p if p.has_window else groups.get(_app_key(p), _AppGroup()).window_owner
+            if owner is not None:
+                recs.append(Recommendation(ActionKind.CLOSE_APP, "leak", params, owner.pid, owner.create_time,
+                                           p.name, priority=90 if under_pressure else 60))
+                used.add(owner.key)
+            else:
+                recs.append(Recommendation(ActionKind.CLOSE_APP, "leak", params, p.pid, p.create_time, p.name,
+                                           executable=False, priority=90 if under_pressure else 60))
             used.add(key)
         else:
             recs.append(Recommendation(ActionKind.CLOSE_APP, "leak_system", params, leak.pid, leak.create_time,
                                        leak.name, executable=False, priority=50))
 
-    # 3. Под давлением: тяжёлые программы пользователя.
+    # 3. Под давлением: тяжёлые программы пользователя. Считаем по программе целиком
+    # (все процессы одного exe: браузер — это десятки процессов), а закрыть предлагаем
+    # только окно программы: WM_CLOSE процессу без окна просто некому отправить.
     if under_pressure:
-        candidates = sorted((p for p in processes if not p.protected and p.key not in used),
-                            key=lambda p: p.footprint, reverse=True)
-        for p in candidates[:8]:
-            if not p.has_window and p.footprint >= cfg.heavy_background:
-                is_idle = idle_keys is not None and p.key in idle_keys
-                recs.append(Recommendation(ActionKind.CLOSE_APP, "heavy_background", {"size": p.footprint},
-                                           p.pid, p.create_time, p.name, priority=75))
-                if is_idle and p.working_set >= cfg.heavy_background // 2:
-                    recs.append(Recommendation(ActionKind.TRIM, "idle_trim", {"size": p.working_set},
-                                               p.pid, p.create_time, p.name, priority=30))
-                used.add(p.key)
-            elif p.has_window and p.footprint >= cfg.heavy_app:
-                recs.append(Recommendation(ActionKind.CLOSE_APP, "heavy_app", {"size": p.footprint},
-                                           p.pid, p.create_time, p.name, priority=65))
-                used.add(p.key)
+        candidates = sorted(
+            (g for g in groups.values() if not any(m.key in used for m in g.members)),
+            key=lambda g: g.footprint, reverse=True,
+        )
+        for g in candidates[:8]:
+            owner = g.window_owner
+            main = g.members[0]
+            params = {"size": g.footprint, "processes": len(g.members)}
+            if owner is not None and g.footprint >= cfg.heavy_app:
+                recs.append(Recommendation(ActionKind.CLOSE_APP, "heavy_app", params,
+                                           owner.pid, owner.create_time, owner.name, priority=65))
+            elif owner is None and g.footprint >= cfg.heavy_background:
+                # Окна нет (служба, значок в трее): только совет — закрыть программу
+                # из её меню или завершить на вкладке «Процессы».
+                recs.append(Recommendation(ActionKind.CLOSE_APP, "heavy_background", params,
+                                           main.pid, main.create_time, main.name, executable=False, priority=75))
+                is_idle = idle_keys is not None and main.key in idle_keys
+                if is_idle and main.working_set >= cfg.heavy_background // 2:
+                    recs.append(Recommendation(ActionKind.TRIM, "idle_trim", {"size": main.working_set},
+                                               main.pid, main.create_time, main.name, priority=30))
+            else:
+                continue
+            used.update(m.key for m in g.members)
 
     # 4. Автозагрузка: включённые программы, которые сейчас занимают много памяти.
     names = {}
@@ -315,8 +334,9 @@ def build_recommendations(
                                        target_name=item.name, startup_id=item.id, reversible=True,
                                        needs_admin=item.needs_admin, priority=40))
 
-    # 5. Standby — только при объективном основании и с предупреждением.
-    if snap.has_lists and snap.total:
+    # 5. Standby — только под давлением памяти: большой standby при малом free — это
+    # нормальное состояние Windows (кэш), а не проблема.
+    if under_pressure and snap.has_lists and snap.total:
         free_limit = max(cfg.standby_purge_free_max, cfg.standby_purge_free_max_share * snap.total)
         if snap.free_zero < free_limit and snap.standby >= cfg.standby_purge_standby_share * snap.total:  # type: ignore[operator]
             recs.append(Recommendation(ActionKind.PURGE_STANDBY, "standby_low_free",
@@ -325,6 +345,33 @@ def build_recommendations(
 
     recs.sort(key=lambda r: r.priority, reverse=True)
     return recs
+
+
+@dataclass
+class _AppGroup:
+    members: list = field(default_factory=list)  # процессы, самый тяжёлый первым
+
+    @property
+    def footprint(self) -> int:
+        return sum(m.footprint for m in self.members)
+
+    @property
+    def window_owner(self):
+        return next((m for m in self.members if m.has_window), None)
+
+
+def _app_key(p) -> str:
+    return (p.exe or p.name).lower()
+
+
+def _app_groups(processes: Sequence[ProcessMemory]) -> dict[str, _AppGroup]:
+    """Процессы пользователя, сгруппированные по программе (одному exe)."""
+    groups: dict[str, _AppGroup] = {}
+    for p in sorted(processes, key=lambda p: p.footprint, reverse=True):
+        if p.protected:
+            continue
+        groups.setdefault(_app_key(p), _AppGroup()).members.append(p)
+    return groups
 
 
 # ------------------------------------------------------------------ before / after

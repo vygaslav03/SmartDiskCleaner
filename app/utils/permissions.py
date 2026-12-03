@@ -37,15 +37,19 @@ def relaunch_as_admin() -> bool:
         return False
     import ctypes
 
+    from app.utils.single_instance import AFTER_ELEVATION_FLAG
+
+    # Флаг: новый процесс подождёт, пока этот освободит блокировку единственного экземпляра.
+    args = [a for a in sys.argv[1:] if a != AFTER_ELEVATION_FLAG] + [AFTER_ELEVATION_FLAG]
     if is_frozen():
         executable = sys.executable
-        params = subprocess.list2cmdline(sys.argv[1:])
+        params = subprocess.list2cmdline(args)
     else:
         # pythonw.exe, чтобы не появлялось консольное окно
         exe_dir = os.path.dirname(sys.executable)
         pythonw = os.path.join(exe_dir, "pythonw.exe")
         executable = pythonw if os.path.exists(pythonw) else sys.executable
-        params = subprocess.list2cmdline([str(project_root() / "run.py"), *sys.argv[1:]])
+        params = subprocess.list2cmdline([str(project_root() / "run.py"), *args])
 
     shell32 = ctypes.windll.shell32
     shell32.ShellExecuteW.restype = ctypes.c_void_p

@@ -56,7 +56,7 @@ class MemoryI18nTests(unittest.TestCase):
         params = dict(name="app.exe", pct="90", avail_pct="5", rate="1 GB", growth="1 GB", minutes="20", size="1 GB",
                       standby="1 GB", free="1 MB", peak="1 GB", limit="2 GB", when="10:00", count=2, sec=30, m=30,
                       v="1.0", now="1", mbs="1", median="1", ws="1", private="1", sys="1", proc="1", sys_i="2",
-                      proc_i="5", proc_bg="15", delta="1", pid=1, r2="0.9", target="x", value="1")
+                      proc_i="5", proc_bg="15", delta="1", pid=1, r2="0.9", target="x", value="1", processes=3)
         for table in self.langs.values():
             for key, text in table.items():
                 text.format(**params)  # не должно бросать исключение

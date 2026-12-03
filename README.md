@@ -13,7 +13,7 @@ It never deletes anything without your explicit confirmation, and every file pas
 ![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
 ![PySide6](https://img.shields.io/badge/GUI-PySide6%20(Qt%206)-41CD52?logo=qt&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6?logo=windows&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-217%20unit%20%2B%20GUI%20self--test-brightgreen)
+![Tests](https://img.shields.io/badge/tests-257%20unit%20%2B%20GUI%20self--test-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 [**Download .exe**](https://github.com/vygaslav03/SmartDiskCleaner/releases/latest) ·
@@ -84,13 +84,13 @@ flowchart LR
 - **Locked, access-denied and too-long paths** are skipped and reported; one failure never stops the operation.
 - **Recycle Bin** is emptied via `SHEmptyRecycleBinW`; `Windows.old` and WinSxS are handled by Windows' own tools, not by deleting files.
 - **Quarantine:** junk clean-ups are reversible for 7 days by default; the quarantine folder itself is a protected zone that scanners never see.
-- **Large files and duplicates** go to the Recycle Bin by default.
+- **Large files and duplicates** go to the Recycle Bin by default. Files that Windows would delete permanently instead (larger than the Recycle Bin, network or removable drives) are not deleted at all.
 - **Privacy:** no telemetry, no network access, no accounts. Logs and history stay on your PC.
 
 ## Download
 
 Get `DiskCleaner.exe` from the [latest release](https://github.com/vygaslav03/SmartDiskCleaner/releases/latest) — a single portable file, no Python required.
-Settings, logs and history are stored next to the exe (or in `%LOCALAPPDATA%\DiskCleaner` if that folder is read-only).
+Settings, logs, history and the quarantine are stored in `%LOCALAPPDATA%\DiskCleaner`. For a portable setup, put an empty `portable.txt` next to the exe — then settings, logs and history are kept next to it.
 
 > Windows SmartScreen may warn about an unsigned app from a new publisher: click *More info → Run anyway*, or build it yourself from source.
 
@@ -113,7 +113,7 @@ build.bat                &:: tests + PyInstaller -> dist\DiskCleaner.exe
 
 | Layer | What it covers |
 |---|---|
-| **Unit tests** — `tests/`, 217 | safety policy, path traversal, symlink/junction escapes, files changed after scan, scanner rules, cleaner, duplicates, analyzer, Windows tools (mocked), history, Winapp2 import, quarantine, treemap layout, NTFS MFT parser (synthetic disk images), memory analysis (synthetic series), startup flags & undo, action guards, monitor |
+| **Unit tests** — `tests/`, 257 | safety policy, path traversal, symlink/junction escapes, files changed after scan, scanner rules, cleaner, duplicates, analyzer, Windows tools (mocked), history, Winapp2 import, quarantine, treemap layout, NTFS MFT parser (synthetic disk images), memory analysis (synthetic series), startup flags & undo, action guards, monitor |
 | **GUI self-test** — `--selftest` | opens every page in both themes, runs real **read-only** scans, checks UI invariants, saves screenshots; all delete functions are blocked |
 | **CI** — GitHub Actions, `windows-latest` | unit tests → GUI self-test (offscreen) → build `DiskCleaner.exe` → artifacts; a `v*` tag publishes a release |
 

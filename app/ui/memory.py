@@ -11,7 +11,6 @@
 
 from __future__ import annotations
 
-import math
 import time
 from typing import Any
 
@@ -115,6 +114,22 @@ def _run_actions(recs: list[Recommendation], startup: dict[str, StartupItem], ad
                  progress_cb=None, cancel_event=None) -> list[tuple[Recommendation, JournalEntry | None, str]]:
     """Выполняется в фоновом потоке. Возвращает [(рекомендация, запись журнала, ошибка)]."""
     results = []
+    collector = None
+    if snapshot is None:
+        # Для «до/после» нужно собственное свежее измерение: последний снимок монитора
+        # обновляется раз в 2 с, и «до» и «после» оказывались одним и тем же снимком.
+        from app.memory.collector import SystemCollector
+
+        collector = SystemCollector()
+        snapshot = collector.snapshot
+    try:
+        return _run_actions_inner(recs, startup, admin, snapshot, progress_cb, cancel_event, results)
+    finally:
+        if collector is not None:
+            collector.close()
+
+
+def _run_actions_inner(recs, startup, admin, snapshot, progress_cb, cancel_event, results):
     for rec in recs:
         if cancel_event is not None and cancel_event.is_set():
             break
@@ -122,7 +137,7 @@ def _run_actions(recs: list[Recommendation], startup: dict[str, StartupItem], ad
             progress_cb(rec.target_name or rec.kind)
         try:
             if rec.kind == ActionKind.CLOSE_APP:
-                entry = mem_actions.close_app(rec.target_pid, rec.target_create_time)
+                entry = mem_actions.close_app(rec.target_pid, rec.target_create_time, cancel=cancel_event)
             elif rec.kind == ActionKind.TRIM:
                 entry = mem_actions.trim_working_set(rec.target_pid, rec.target_create_time)
             elif rec.kind == ActionKind.STARTUP_DISABLE:
@@ -762,14 +777,14 @@ class MemoryPage(QWidget):
         if not self._confirm(tr("mem.confirm.terminate2", name=p.name), danger=True):
             return
         self._set_busy(True)
-        self._task = Task(self, lambda progress_cb=None, cancel_event=None: self._terminate_worker(p),
+        self._task = Task(self, lambda progress_cb=None, cancel_event=None: self._terminate_worker(p, cancel_event),
                           on_finished=self._on_actions_done, on_failed=self._on_actions_failed)
 
     @staticmethod
-    def _terminate_worker(p):
+    def _terminate_worker(p, cancel_event=None):
         rec = Recommendation(ActionKind.TERMINATE, "manual", {}, p.pid, p.create_time, p.name)
         try:
-            return [(rec, mem_actions.terminate(p.pid, p.create_time), "")]
+            return [(rec, mem_actions.terminate(p.pid, p.create_time, cancel=cancel_event), "")]
         except mem_actions.ActionRefused as exc:
             return [(rec, None, tr(f"mem.refused.{exc.args[0]}"))]
 
@@ -881,7 +896,7 @@ class MemoryPage(QWidget):
         faults = analysis.sustained_hard_faults(self.monitor.system_history.points(), 30)
         self._before = (st.system, faults)
         self._set_busy(True)
-        snapshot = lambda: self.monitor.state().system  # noqa: E731
+        snapshot = None  # свежие измерения в фоновом потоке (см. _run_actions)
         self._task = Task(self, _run_actions, recs, dict(self._startup), self.admin, snapshot,
                           on_finished=self._on_actions_done, on_failed=self._on_actions_failed)
 
@@ -1116,7 +1131,9 @@ class MemoryPage(QWidget):
 
     def _update_undo_btn(self) -> None:
         e = self._selected_journal()
-        self.undo_btn.setEnabled(e is not None and e.can_undo)
+        hklm = e is not None and (e.undo or {}).get("hive") == "HKLM"
+        # Изменение в HKLM (сделанное от администратора) без прав администратора не отменить.
+        self.undo_btn.setEnabled(e is not None and e.can_undo and (self.admin or not hklm))
 
     def _undo_selected(self) -> None:
         e = self._selected_journal()
@@ -1125,8 +1142,10 @@ class MemoryPage(QWidget):
         if not self._confirm(tr("mem.confirm.undo", target=e.target)):
             return
         try:
-            mem_actions.undo_entry(e)
-        except (mem_actions.ActionRefused, OSError) as exc:
+            mem_actions.undo_entry(e, is_admin=self.admin)
+        except mem_actions.ActionRefused as exc:
+            QMessageBox.warning(self, tr("mem.title"), tr(f"mem.refused.{exc.args[0]}"))
+        except (OSError, ValueError) as exc:
             QMessageBox.warning(self, tr("mem.title"), str(exc))
         self.refresh_journal()
         if self._startup:

@@ -33,6 +33,7 @@ from app.utils.winpaths import (
     long_path,
     normalize,
     real_normalized,
+    real_normalized_strict,
 )
 
 # Коды причин отказа (переводятся в UI через i18n "reason.<code>")
@@ -182,11 +183,12 @@ class SafetyPolicy:
 
     @staticmethod
     def _app_private_dirs() -> list[str]:
-        """Собственные папки программы (карантин), которые сканеры не должны видеть."""
+        """Собственные папки программы (карантин, данные, распакованная сборка
+        %TEMP%\\_MEIxxxx), которые сканеры не должны видеть и чистить."""
         try:
-            from app.utils.paths import quarantine_dir
+            from app.utils.paths import own_private_dirs
 
-            return [str(quarantine_dir())]
+            return own_private_dirs()
         except Exception:  # noqa: BLE001
             return []
 
@@ -343,14 +345,19 @@ class SafetyPolicy:
         if reason:
             return reason
         norm = normalize(item.path)
-        if real_normalized(item.path) != norm:
-            return R_REDIRECTED
         try:
             st = os.lstat(long_path(item.path))
         except FileNotFoundError:
             return R_NOT_FOUND
         except (OSError, ValueError):
             return R_INACCESSIBLE
+        # Строгое раскрытие пути: при любой ошибке — отказ (fail closed). Нестрогий
+        # realpath на длинных путях молча пропускал junction в середине пути.
+        real = real_normalized_strict(item.path)
+        if real is None:
+            return R_INACCESSIBLE
+        if real != norm:
+            return R_REDIRECTED
         reason = self.check_candidate(norm, st, rules)
         if reason:
             return reason

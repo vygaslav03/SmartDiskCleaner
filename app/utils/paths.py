@@ -43,27 +43,92 @@ def _is_writable_dir(path: Path) -> bool:
 
 _DATA_DIR: Path | None = None
 
+# Файл-маркер портативного режима рядом с .exe: настройки и история хранятся рядом
+# с программой. Без маркера — всегда %LOCALAPPDATA%\DiskCleaner.
+PORTABLE_MARKERS = ("portable.txt", "portable")
+
+# Что переносится из старой «портативной» папки при первом запуске новой версии.
+_MIGRATE_FILES = ("settings.json", "history.json", "winapp2.ini", "memory_actions.json")
+
+
+def is_portable() -> bool:
+    root = project_root()
+    return any((root / m).is_file() for m in PORTABLE_MARKERS)
+
+
+def _local_data_dir() -> Path | None:
+    local = os.environ.get("LOCALAPPDATA")
+    return Path(local) / __app_name__ if local else None
+
+
+def _migrate_legacy(src: Path, dst: Path) -> None:
+    """Раньше .exe хранил данные рядом с собой, если туда можно было писать.
+
+    Переносим (копируем) их один раз, чтобы пользователь не потерял исключения
+    и историю. Существующие файлы в новой папке не перезаписываются.
+    """
+    import shutil
+
+    for name in _MIGRATE_FILES:
+        old, new = src / name, dst / name
+        try:
+            if old.is_file() and not new.exists():
+                dst.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(old, new)
+        except OSError:
+            continue
+
 
 def data_dir() -> Path:
-    """Папка для settings.json и logs/.
+    """Папка для settings.json, history.json и logs/.
 
-    Портативный режим: рядом с программой (удобно передавать друзьям).
-    Если туда писать нельзя (например, Program Files) — %LOCALAPPDATA%\\DiskCleaner.
+    * собранный .exe: %LOCALAPPDATA%\\DiskCleaner; рядом с .exe — только если там
+      лежит маркер portable.txt (явный портативный режим).
+      Раньше выбор зависел от того, можно ли писать в папку программы, — и обычный
+      запуск и запуск «от администратора» из Program Files читали РАЗНЫЕ настройки
+      (исключения из одного сеанса не действовали в другом);
+    * запуск из исходников: корень проекта (как и раньше).
     """
     global _DATA_DIR
     if _DATA_DIR is not None:
         return _DATA_DIR
-    candidates = [project_root()]
-    local = os.environ.get("LOCALAPPDATA")
-    if local:
-        candidates.append(Path(local) / __app_name__)
+    root = project_root()
+    local = _local_data_dir()
+    if not is_frozen() or is_portable():
+        candidates = [root]
+    else:
+        candidates = []
+    if local is not None:
+        candidates.append(local)
     candidates.append(Path.home() / f".{__app_name__.lower()}")
     for cand in candidates:
         if _is_writable_dir(cand):
             _DATA_DIR = cand
-            return cand
-    _DATA_DIR = candidates[-1]
+            break
+    else:
+        _DATA_DIR = candidates[-1]
+    if is_frozen() and _DATA_DIR != root:
+        _migrate_legacy(root, _DATA_DIR)
     return _DATA_DIR
+
+
+def own_private_dirs() -> list[str]:
+    """Папки самой программы, которые нельзя чистить и сканировать как мусор:
+    распакованная onefile-сборка (%TEMP%\\_MEIxxxx), данные и карантин."""
+    out: list[str] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        out.append(str(meipass))
+    if is_frozen():
+        try:
+            out.append(str(data_dir()))
+        except OSError:
+            pass
+    try:
+        out.append(str(quarantine_dir()))
+    except OSError:
+        pass
+    return out
 
 
 def quarantine_dir() -> Path:

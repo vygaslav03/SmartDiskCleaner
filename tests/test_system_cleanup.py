@@ -154,7 +154,7 @@ class FakeSystem:
     def measure(self, cat_id, drive, cancel):
         return self._m
 
-    def run(self, cat_id, drive, progress):
+    def run(self, cat_id, drive, progress, cancel_event=None):
         self.ran.append(cat_id)
         progress(50.0)
         return self._r

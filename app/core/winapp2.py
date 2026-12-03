@@ -208,6 +208,7 @@ def parse_text(text: str) -> ParseResult:
         file_detect: list[str] = []
         warning = ""
         has_filekey = False
+        bad_exclude = False
         for key, value in pairs:
             if key.startswith("filekey"):
                 has_filekey = True
@@ -217,7 +218,15 @@ def parse_text(text: str) -> ParseResult:
                 else:
                     result.unsupported_keys += 1
             elif key.startswith("excludekey"):
-                excludes.extend(parse_excludekey(value))
+                if value.split("|", 1)[0].strip().upper() == "REG":
+                    continue  # исключения реестра не нужны: реестр не чистим
+                parsed_ex = parse_excludekey(value)
+                if parsed_ex:
+                    excludes.extend(parsed_ex)
+                else:
+                    # Автор правила просил что-то НЕ удалять, а мы не поняли что.
+                    # Применять FileKey без этого исключения нельзя (fail closed).
+                    bad_exclude = True
             elif key.startswith("detectos"):
                 pass  # версия Windows — не влияет на безопасность, игнорируем
             elif key.startswith("detectfile"):
@@ -233,6 +242,9 @@ def parse_text(text: str) -> ParseResult:
             # RegKey* и прочие ключи намеренно игнорируются
         if not has_filekey:
             result.registry_only += 1
+            continue
+        if bad_exclude:
+            result.unsupported_keys += 1
             continue
         if not rules:
             continue

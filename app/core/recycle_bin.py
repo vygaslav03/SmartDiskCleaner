@@ -212,3 +212,119 @@ def list_entries(drive: str, limit: int = 5000) -> list[FileItem]:
         log.info("Нет доступа к содержимому корзины %s: %s", folder, exc)
     items.sort(key=lambda i: i.size, reverse=True)
     return items
+
+
+# ---------------------------------------------------------------- можно ли в Корзину
+# Shell (и send2trash) при невозможности положить файл в Корзину молча удаляет его
+# НАВСЕГДА: флаг FOF_NOCONFIRMATION автоматически отвечает «да» на вопрос
+# «Удалить без возможности восстановления?». Поэтому перед отправкой в Корзину
+# проверяем это сами и отказываемся, если файл туда не попадёт.
+TRASH_NOT_SUPPORTED = "trash_not_supported"  # сетевой/съёмный диск, Корзина отключена
+TRASH_TOO_LARGE = "trash_too_large"  # файл больше максимального размера Корзины
+
+_DRIVE_FIXED = 3
+_DEFAULT_CAPACITY_SHARE = 0.05  # если размер Корзины не задан явно — считаем осторожно
+_BITBUCKET = r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket"
+_POLICIES = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"
+
+
+@dataclass(frozen=True)
+class VolumeTrashInfo:
+    supported: bool
+    capacity: int | None  # байт; None — неизвестно
+
+
+def _reg_dword(hive, key: str, name: str) -> int | None:
+    import winreg
+
+    try:
+        with winreg.OpenKey(hive, key) as k:
+            value, kind = winreg.QueryValueEx(k, name)
+            return int(value) if kind == winreg.REG_DWORD else None
+    except OSError:
+        return None
+
+
+def _volume_mount_point(path: str) -> str | None:
+    buf = ctypes.create_unicode_buffer(1024)
+    fn = ctypes.windll.kernel32.GetVolumePathNameW
+    fn.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+    fn.restype = wintypes.BOOL
+    return buf.value if fn(path, buf, 1024) else None
+
+
+def _volume_guid(mount: str) -> str | None:
+    buf = ctypes.create_unicode_buffer(64)
+    fn = ctypes.windll.kernel32.GetVolumeNameForVolumeMountPointW
+    fn.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+    fn.restype = wintypes.BOOL
+    if not fn(mount, buf, 64):
+        return None
+    name = buf.value  # \?\Volume{GUID}\
+    start, end = name.find("{"), name.find("}")
+    return name[start : end + 1] if 0 <= start < end else None
+
+
+def volume_trash_info(path: str) -> VolumeTrashInfo:
+    """Поддерживает ли том Корзину и какой у неё максимальный размер."""
+    if not IS_WINDOWS:
+        return VolumeTrashInfo(True, None)
+    import winreg
+
+    from app.utils.winpaths import strip_long_prefix
+
+    path = strip_long_prefix(path)
+    if path.startswith("\\\\"):
+        return VolumeTrashInfo(False, None)  # сетевой путь — Корзины нет
+    if _reg_dword(winreg.HKEY_CURRENT_USER, _POLICIES, "NoRecycleFiles") == 1 or _reg_dword(
+        winreg.HKEY_LOCAL_MACHINE, _POLICIES, "NoRecycleFiles"
+    ) == 1:
+        return VolumeTrashInfo(False, None)
+    try:
+        mount = _volume_mount_point(path)
+        if not mount:
+            return VolumeTrashInfo(False, None)
+        get_type = ctypes.windll.kernel32.GetDriveTypeW
+        get_type.argtypes = [wintypes.LPCWSTR]
+        get_type.restype = wintypes.UINT
+        if get_type(mount) != _DRIVE_FIXED:
+            return VolumeTrashInfo(False, None)
+        guid = _volume_guid(mount)
+    except (OSError, AttributeError):
+        return VolumeTrashInfo(False, None)
+    nuke = capacity_mb = None
+    if guid:
+        key = rf"{_BITBUCKET}\Volume\{guid}"
+        nuke = _reg_dword(winreg.HKEY_CURRENT_USER, key, "NukeOnDelete")
+        capacity_mb = _reg_dword(winreg.HKEY_CURRENT_USER, key, "MaxCapacity")
+    if nuke is None:
+        nuke = _reg_dword(winreg.HKEY_CURRENT_USER, _BITBUCKET, "NukeOnDelete")
+    if nuke == 1:
+        return VolumeTrashInfo(False, None)
+    if capacity_mb is not None:
+        return VolumeTrashInfo(True, capacity_mb * 1024 * 1024)
+    try:
+        import shutil
+
+        return VolumeTrashInfo(True, int(shutil.disk_usage(mount).total * _DEFAULT_CAPACITY_SHARE))
+    except OSError:
+        return VolumeTrashInfo(True, None)
+
+
+def trash_refusal(path: str, size: int, cache: dict[str, VolumeTrashInfo] | None = None) -> str | None:
+    """None — файл попадёт в Корзину; иначе код, почему он был бы удалён навсегда."""
+    if not IS_WINDOWS:
+        return None
+    # Ключ кэша — папка файла: у файлов одной папки один том (и с учётом томов,
+    # смонтированных в папку, буква диска для этого не годится).
+    key = os.path.normcase(os.path.dirname(path))
+    info = cache.get(key) if cache is not None else None
+    if info is None:
+        info = volume_trash_info(path)
+        if cache is not None:
+            cache[key] = info
+    if not info.supported:
+        return TRASH_NOT_SUPPORTED
+    if info.capacity is not None and size > info.capacity:
+        return TRASH_TOO_LARGE
+    return None

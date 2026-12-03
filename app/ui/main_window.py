@@ -25,7 +25,7 @@ from app.utils.logger import get_logger
 from app.utils.paths import resource_path
 from app.utils.permissions import is_admin, relaunch_as_admin
 from app.utils.settings_store import Settings
-from app.ui import theme
+from app.ui import theme, workers
 from app.ui.analyzer import AnalyzerPage
 from app.ui.cleaner import CleanerPage
 from app.ui.dashboard import DashboardPage
@@ -36,6 +36,9 @@ from app.ui.memory import MemoryPage
 from app.memory.monitor import MemoryMonitor
 from app.ui.quarantine import QuarantinePage
 from app.ui.settings import SettingsPage
+
+# Сколько окно ждёт остановки фоновых задач при закрытии.
+EXIT_WAIT_MS = 10_000
 
 log = get_logger("ui.main")
 
@@ -226,6 +229,35 @@ class MainWindow(QMainWindow):
         else:
             QMessageBox.warning(self, tr("admin.title"), tr("admin.failed"))
 
+    def start_quarantine_purge(self) -> None:
+        """Удаление просроченных сессий карантина — в фоне: сессия с сотнями тысяч
+        файлов кэша раньше задерживала появление окна."""
+
+        def purge(days: int, progress_cb=None, cancel_event=None) -> int:
+            from app.core.quarantine import get_quarantine
+
+            return get_quarantine().purge_expired(days)
+
+        def done(freed) -> None:
+            self._purge_task = None
+            if freed and self.quarantine.isVisible():
+                self.quarantine.refresh()
+
+        def failed(message: str) -> None:
+            self._purge_task = None
+            log.error("Не удалось очистить просроченный карантин: %s", message)
+
+        self._purge_task = workers.Task(self, purge, self.settings.quarantine_days,
+                                        on_finished=done, on_failed=failed)
+
+    def bring_to_front(self) -> None:
+        """Повторный запуск программы: показать уже открытое окно."""
+        if self.isMinimized():
+            self.showNormal()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
     # ---------------------------------------------------------------- close
     def closeEvent(self, event: QCloseEvent) -> None:
         if self._any_busy() and not getattr(self, "_force_close", False):
@@ -239,8 +271,21 @@ class MainWindow(QMainWindow):
             if answer != QMessageBox.StandardButton.Yes:
                 event.ignore()
                 return
+        # Сначала просим остановиться все задачи сразу, потом ждём их вместе
+        # (окно при этом перерисовывается и не выглядит зависшим).
         for page in (self.cleaner, self.analyzer, self.large, self.duplicates, self.quarantine, self.memory):
             page.shutdown()
         self.memory_monitor.stop()
+        if workers.any_running():
+            self.setEnabled(False)
+            self.statusBar().showMessage(tr("app.stopping_tasks"))
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                if not workers.wait_all(EXIT_WAIT_MS):
+                    # Например, DISM: прерывать его нельзя. Поток не уничтожается на ходу
+                    # (это аварийное завершение) — main() завершит процесс сам.
+                    log.warning("Фоновые задачи не остановились за %d мс", EXIT_WAIT_MS)
+            finally:
+                QApplication.restoreOverrideCursor()
         log.info("Приложение закрыто")
         event.accept()

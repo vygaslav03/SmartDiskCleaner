@@ -193,6 +193,21 @@ class RecommendationTests(unittest.TestCase):
         self.assertIn((ActionKind.TRIM, "updater.exe"), targets)
         self.assertNotIn("svchost.exe", {r.target_name for r in recs})
         self.assertNotIn("small.exe", {r.target_name for r in recs})
+        # Закрыть через WM_CLOSE можно только программу с окном; у updater.exe окна нет.
+        executable = {r.target_name: r.executable for r in recs if r.kind == ActionKind.CLOSE_APP}
+        self.assertEqual(executable, {"chrome.exe": True, "updater.exe": False})
+
+    def test_multi_process_app_grouped_and_targets_window_owner(self):
+        procs = [
+            proc(10, "chrome.exe", 300 * MB, window=True),
+            proc(11, "chrome.exe", 700 * MB, ctime=1001.0),
+            proc(12, "chrome.exe", 600 * MB, ctime=1002.0),
+            proc(13, "chrome.exe", 500 * MB, ctime=1003.0),
+        ]
+        recs = [r for r in build_recommendations(snap(), self.pressure, procs) if r.kind == ActionKind.CLOSE_APP]
+        self.assertEqual(len(recs), 1)  # одна программа — одна рекомендация, а не четыре
+        self.assertEqual((recs[0].target_pid, recs[0].code, recs[0].executable), (10, "heavy_app", True))
+        self.assertEqual((recs[0].params["size"], recs[0].params["processes"]), (2100 * MB, 4))
 
     def test_leak_of_protected_process_is_info_only(self):
         leak = LeakSuspect(12, "svchost.exe", 1000.0, 400 * MB, 0.99, 200 * MB, 1200, 1 * GB)
@@ -204,9 +219,20 @@ class RecommendationTests(unittest.TestCase):
 
     def test_leak_of_user_app_is_actionable(self):
         leak = LeakSuspect(20, "app.exe", 1000.0, 400 * MB, 0.99, 200 * MB, 1200, 1 * GB)
-        recs = build_recommendations(snap(), self.ok, [proc(20, "app.exe", 1 * GB)], leaks=[leak])
+        recs = build_recommendations(snap(), self.ok, [proc(20, "app.exe", 1 * GB, window=True)], leaks=[leak])
         self.assertEqual(recs[0].code, "leak")
         self.assertTrue(recs[0].executable)
+
+    def test_leak_in_helper_process_targets_app_window(self):
+        leak = LeakSuspect(21, "app.exe", 1001.0, 400 * MB, 0.99, 200 * MB, 1200, 1 * GB)
+        procs = [proc(20, "app.exe", 200 * MB, window=True), proc(21, "app.exe", 1 * GB, ctime=1001.0)]
+        recs = build_recommendations(snap(), self.ok, procs, leaks=[leak])
+        self.assertEqual((recs[0].code, recs[0].target_pid, recs[0].executable), ("leak", 20, True))
+
+    def test_leak_without_any_window_is_advice_only(self):
+        leak = LeakSuspect(21, "tray.exe", 1000.0, 400 * MB, 0.99, 200 * MB, 1200, 1 * GB)
+        recs = build_recommendations(snap(), self.ok, [proc(21, "tray.exe", 1 * GB)], leaks=[leak])
+        self.assertEqual((recs[0].code, recs[0].executable), ("leak", False))
 
     def test_pagefile_disabled_is_advice_only(self):
         cfg = PagefileConfig(known=True, disabled=True, system_managed=False)
@@ -240,7 +266,9 @@ class RecommendationTests(unittest.TestCase):
         normal = snap(standby=6 * GB, free=2 * GB, modified=100 * MB)
         self.assertEqual(build_recommendations(normal, self.ok, []), [])
         starved = snap(standby=8 * GB, free=20 * MB, modified=100 * MB)
-        recs = build_recommendations(starved, self.ok, [])
+        # Без нехватки памяти большой standby — нормальный кэш Windows, чистить нечего.
+        self.assertEqual(build_recommendations(starved, self.ok, []), [])
+        recs = build_recommendations(starved, self.pressure, [])
         self.assertEqual([r.kind for r in recs], [ActionKind.PURGE_STANDBY])
         self.assertTrue(recs[0].needs_admin)
 
