@@ -82,6 +82,11 @@ def data_nonres(real_size: int, runs: list[tuple[int, int]] | None = None, lowes
     return _nonresident(0x80, real_size, encode_runs(runs or [(1000, 1)]), lowest_vcn, highest_vcn)
 
 
+def reparse(tag: int) -> bytes:
+    """$REPARSE_POINT: тег + длина данных + резерв (данные не нужны анализатору)."""
+    return _resident(0xC0, struct.pack("<IHH", tag, 0, 0))
+
+
 def attr_list(entries: list[tuple[int, int, int]]) -> bytes:
     """[(тип атрибута, lowest_vcn, номер записи)]"""
     value = b""

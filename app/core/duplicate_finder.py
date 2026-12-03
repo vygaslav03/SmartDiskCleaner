@@ -128,6 +128,7 @@ class DuplicateFinder:
 
         # ---- 2. отсев жёстких ссылок + частичный хеш
         partial_groups: dict[tuple[int, str], list[tuple[str, float]]] = {}
+        links: dict[str, int] = {}  # путь -> число жёстких ссылок (только если > 1)
         total_candidates = sum(len(v) for v in candidates.values())
         done = 0
         for size, files in candidates.items():
@@ -145,6 +146,8 @@ class DuplicateFinder:
                         if ident in inodes:
                             continue
                         inodes.add(ident)
+                    if st.st_nlink > 1:
+                        links[path] = int(st.st_nlink)
                     digest = _hash_partial(path, size)
                 except OSError:
                     result.errors += 1
@@ -162,11 +165,14 @@ class DuplicateFinder:
 
         groups: list[DuplicateGroup] = []
         for (size, partial), files in to_hash.items():
+            if cancel.is_set():
+                break
             full_groups: dict[str, list[FileItem]] = {}
+            complete = True
             for path, mtime in files:
                 if cancel.is_set():
-                    result.cancelled = True
-                    return result
+                    complete = False
+                    break
                 if size <= PARTIAL_CHUNK * 2:
                     digest: str | None = partial  # частичный хеш уже покрыл весь файл
                 else:
@@ -176,16 +182,21 @@ class DuplicateFinder:
                         result.errors += 1
                         continue
                 if digest is None:
-                    result.cancelled = True
-                    return result
+                    complete = False
+                    break
                 full_groups.setdefault(digest, []).append(
-                    FileItem(path=path, size=size, mtime=mtime, category_id="duplicates")
+                    FileItem(path=path, size=size, mtime=mtime, category_id="duplicates",
+                             links=links.get(path, 1))
                 )
+            if not complete:
+                break  # группа досчитана не до конца — не показываем её
             for digest, items in full_groups.items():
                 if len(items) > 1:
                     items.sort(key=lambda i: i.mtime)
                     groups.append(DuplicateGroup(size=size, digest=digest, items=items))
 
+        # При отмене на этапе полного хеша показываем уже подтверждённые группы.
+        result.cancelled = cancel.is_set()
         groups.sort(key=lambda g: g.wasted_bytes, reverse=True)
         result.groups = groups
         progress({"phase": "done", "groups": len(groups)}, force=True)

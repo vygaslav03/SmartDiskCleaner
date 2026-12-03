@@ -10,11 +10,16 @@ SpaceAnalyzer возвращается к обычному обходу.
 
 Семантика совпадает с обычным обходом:
 * размер файла — логический размер основного потока данных ($DATA без имени);
-* точки повторной обработки (symlink, junction, файлы OneDrive и т. п.) пропускаются
-  вместе с содержимым — обход по ним тоже не ходит;
-* служебные файлы NTFS ($MFT, $LogFile, $Extend\\…) не показываются.
-Отличие: файл с несколькими жёсткими ссылками считается один раз (по первому
-имени), поэтому, например, WinSxS не «удваивает» размер Windows.
+  размер на диске — выделенное место всех потоков (с учётом сжатия и разреженности);
+* пропускаются только ссылки — reparse point с тегом «суррогат имени» (symlink,
+  junction, точка монтирования); файлы и папки OneDrive, сжатые WOF/CompactOS и
+  дедуплицированные учитываются как обычные;
+* служебные файлы NTFS ($MFT, $LogFile, $Extend\\…) не показываются;
+* файл с несколькими жёсткими ссылками считается один раз (по первому имени).
+
+Если таблица прочитана не полностью (повреждённые записи, неполный список
+фрагментов $MFT), бросается MftError — и SpaceAnalyzer делает обычный обход,
+а не показывает молча неполный результат.
 """
 
 from __future__ import annotations
@@ -25,11 +30,12 @@ import os
 import struct
 import threading
 import time
+from array import array
 from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import compress
 
-from app.core.space_analyzer import DirNode, SpaceResult
+from app.core.space_analyzer import DirNode, SpaceResult, _sum_up
 from app.models.file_item import FileItem
 from app.utils.logger import get_logger
 
@@ -42,6 +48,7 @@ ATTR_STANDARD_INFORMATION = 0x10
 ATTR_ATTRIBUTE_LIST = 0x20
 ATTR_FILE_NAME = 0x30
 ATTR_DATA = 0x80
+ATTR_REPARSE_POINT = 0xC0
 ATTR_END = 0xFFFFFFFF
 
 FLAG_IN_USE = 0x01
@@ -57,6 +64,14 @@ FILE_ATTRIBUTE_OFFLINE = 0x1000
 FILE_ATTRIBUTE_HAS_EA = 0x40000
 FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS = 0x400000
 CLOUD_MASK = FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
+
+REPARSE_TAG_NAME_SURROGATE = 0x20000000
+ATTR_FLAG_COMPRESSED = 0x0001
+ATTR_FLAG_SPARSE = 0x8000
+
+# Повреждённых записей больше этого — таблица считается нечитаемой (обычный обход).
+MAX_BAD_RECORDS = 1000
+MAX_BAD_SHARE = 0.01
 
 FIXUP_STRIDE = 512
 READ_CHUNK = 4 * 1024 * 1024
@@ -193,10 +208,11 @@ _FN_HEAD = struct.Struct("<Q")
 
 
 class _Tables:
-    """Сведения по номерам базовых записей (списки — быстрее и компактнее словарей).
+    """Сведения по номерам базовых записей в компактных массивах.
 
-    Имена хранятся как сырые UTF-16 байты и декодируются только для папок и
-    файлов, попавших в топ; время — как FILETIME.
+    На томе с миллионами файлов списки Python-чисел занимали ~210 байт на запись;
+    массивы array и общий буфер имён — в несколько раз меньше. Имена хранятся как
+    сырые UTF-16 байты и декодируются только для папок и файлов, попавших в топ.
     """
 
     def __init__(self, count: int) -> None:
@@ -204,16 +220,30 @@ class _Tables:
         self.count = n
         self.in_use = bytearray(n)
         self.is_dir = bytearray(n)
-        self.parent = [-1] * n
-        self.raw_name: list[bytes | None] = [None] * n
+        self.parent = array("q", bytes(8 * n))
+        self.name_off = array("q", [-1]) * n  # смещение имени в self.names (-1 — имени нет)
+        self.name_len = array("H", bytes(2 * n))  # длина имени в байтах
+        self.names = bytearray()
         self.name_dos = bytearray(n)  # текущее имя — DOS 8.3 (будет заменено длинным)
-        self.size = [0] * n
-        self.ft = [0] * n
-        self.attrs = [0] * n
+        self.size = array("Q", bytes(8 * n))
+        self.alloc = array("Q", bytes(8 * n))  # размер на диске (все потоки)
+        self.ft = array("Q", bytes(8 * n))
+        self.attrs = array("I", bytes(4 * n))
+        self.reparse: dict[int, int] = {}  # тег reparse point (только у файлов, где он есть)
+
+    def has_name(self, i: int) -> bool:
+        return self.name_off[i] >= 0
+
+    def set_name(self, i: int, raw) -> None:
+        self.name_off[i] = len(self.names)
+        self.name_len[i] = len(raw)
+        self.names += raw
 
     def name(self, i: int) -> str:
-        raw = self.raw_name[i]
-        return raw.decode("utf-16-le", "replace") if raw is not None else "?"
+        off = self.name_off[i]
+        if off < 0:
+            return "?"
+        return self.names[off:off + self.name_len[i]].decode("utf-16-le", "replace")
 
     def mtime(self, i: int) -> float:
         return filetime_to_unix(self.ft[i])
@@ -235,7 +265,7 @@ def _parse_record(rec, index: int, t: _Tables, record_size: int) -> None:
     used = min(used, record_size)
     unpack_attr = _ATTR_RES.unpack_from
     while pos + 24 <= used:
-        atype, alen, nonres, name_len, _no, _fl, _id, vlen, voff = unpack_attr(rec, pos)
+        atype, alen, nonres, name_len, _no, aflags, _id, vlen, voff = unpack_attr(rec, pos)
         if atype == ATTR_END or alen < 16 or pos + alen > used:
             break
         if atype == ATTR_FILE_NAME:
@@ -243,9 +273,9 @@ def _parse_record(rec, index: int, t: _Tables, record_size: int) -> None:
                 v = pos + voff
                 if v + 0x42 <= pos + alen:
                     ns = rec[v + 0x41]
-                    if t.raw_name[owner] is None or (t.name_dos[owner] and ns != NS_DOS):
+                    if not t.has_name(owner) or (t.name_dos[owner] and ns != NS_DOS):
                         nlen = rec[v + 0x40]
-                        t.raw_name[owner] = bytes(rec[v + 0x42:v + 0x42 + 2 * nlen])
+                        t.set_name(owner, rec[v + 0x42:v + 0x42 + 2 * nlen])
                         t.parent[owner] = _FN_HEAD.unpack_from(rec, v)[0] & REF_MASK
                         t.name_dos[owner] = 1 if ns == NS_DOS else 0
         elif atype == ATTR_STANDARD_INFORMATION:
@@ -253,12 +283,21 @@ def _parse_record(rec, index: int, t: _Tables, record_size: int) -> None:
                 v = pos + voff
                 if v + 0x24 <= pos + alen:
                     t.ft[owner], t.attrs[owner] = _SI.unpack_from(rec, v)
-        elif atype == ATTR_DATA and name_len == 0:
+        elif atype == ATTR_DATA:
             if nonres:
-                if _U64.unpack_from(rec, pos + 0x10)[0] == 0:  # lowest VCN 0 — первый сегмент
-                    t.size[owner] = _U64.unpack_from(rec, pos + 0x30)[0]
-            else:
-                t.size[owner] = vlen
+                if alen >= 0x40 and _U64.unpack_from(rec, pos + 0x10)[0] == 0:  # lowest VCN 0 — первый сегмент
+                    if name_len == 0:
+                        t.size[owner] = _U64.unpack_from(rec, pos + 0x30)[0]
+                    # Для сжатых/разреженных потоков занятое место — «total allocated» (+0x40).
+                    if aflags & (ATTR_FLAG_COMPRESSED | ATTR_FLAG_SPARSE) and alen >= 0x48:
+                        t.alloc[owner] += _U64.unpack_from(rec, pos + 0x40)[0]
+                    else:
+                        t.alloc[owner] += _U64.unpack_from(rec, pos + 0x28)[0]
+            elif name_len == 0:
+                t.size[owner] = vlen  # резидентные данные лежат в самой записи MFT
+        elif atype == ATTR_REPARSE_POINT:
+            if not nonres and vlen >= 4:
+                t.reparse[owner] = _U32.unpack_from(rec, pos + voff)[0]
         pos += alen
 
 
@@ -319,6 +358,10 @@ class MftAnalyzer:
         # перечисленных в $ATTRIBUTE_LIST записи 0.
         ext_records: list[int] = []
         for atype, pos, alen, nonres, _nl in _record_attrs(bytes(rec0), boot.record_size):
+            if atype == ATTR_ATTRIBUTE_LIST and nonres:
+                # Список атрибутов вынесен из записи (очень фрагментированная MFT):
+                # не читаем его — без него таблица была бы неполной.
+                raise MftError("нерезидентный $ATTRIBUTE_LIST у $MFT")
             if atype == ATTR_ATTRIBUTE_LIST and not nonres:
                 vlen = _U32.unpack_from(rec0, pos + 0x10)[0]
                 v = pos + _U16.unpack_from(rec0, pos + 0x14)[0]
@@ -338,8 +381,13 @@ class MftAnalyzer:
                 s = _data_segment(self._read_record(vol, boot, runs, ref), boot.record_size)
                 if s is not None and s[0] > 0:
                     segs.append(s)
-            for _low, more, _r in sorted(segs, key=lambda s: s[0]):
+            for low, more, _r in sorted(segs, key=lambda s: s[0]):
+                have = sum(length for _lcn, length in runs)
+                if low != have:  # пропуск или перекрытие фрагментов
+                    raise MftError(f"фрагменты $MFT не стыкуются: VCN {low}, ожидался {have}")
                 runs = runs + more
+        if sum(length for _lcn, length in runs) * boot.cluster_size < real:
+            raise MftError("список фрагментов $MFT короче самой таблицы")
         return runs, real
 
     def _iter_mft(self, vol: Volume, boot: BootInfo, runs, total_bytes: int, cancel: threading.Event):
@@ -365,6 +413,8 @@ class MftAnalyzer:
                 carry = buf[whole:]
             if consumed >= total_bytes:
                 break
+        if consumed < total_bytes and not cancel.is_set():
+            raise MftError(f"MFT прочитана не полностью: {consumed} из {total_bytes} байт")
 
     # -- публичный API
     def analyze(
@@ -387,6 +437,8 @@ class MftAnalyzer:
             t = _Tables(count)
             rs = boot.record_size
             index = 0
+            bad = 0
+            bad_limit = max(MAX_BAD_RECORDS, int(count * MAX_BAD_SHARE))
             last_pct = -1
             for chunk in self._iter_mft(vol, boot, runs, count * rs, cancel):
                 for off in range(0, len(chunk), rs):
@@ -394,6 +446,10 @@ class MftAnalyzer:
                         rec = bytearray(chunk[off:off + rs])
                         if apply_fixups(rec, rs):
                             _parse_record(rec, index, t, rs)
+                        else:
+                            bad += 1
+                            if bad > bad_limit:
+                                raise MftError(f"слишком много повреждённых записей MFT: {bad}")
                     index += 1
                 if progress_cb is not None:
                     pct = int(index * 100 / count) if count else 100
@@ -410,7 +466,12 @@ class MftAnalyzer:
             result.method = "mft"
             return result
 
-        result = self._build(root, drive, rel, t)
+        try:
+            result = self._build(root, drive, rel, t, cancel)
+        except _Cancelled:
+            result = SpaceResult(root=DirNode(name=root, path=root), cancelled=True)
+        if bad:
+            log.warning("MFT: пропущено повреждённых записей: %d", bad)
         result.duration = time.monotonic() - t0
         result.method = "mft"
         log.info(
@@ -420,7 +481,8 @@ class MftAnalyzer:
         return result
 
     # -- дерево
-    def _build(self, root: str, drive: str, rel: str, t: _Tables) -> SpaceResult:
+    def _build(self, root: str, drive: str, rel: str, t: _Tables,
+               cancel: threading.Event | None = None) -> SpaceResult:
         n = t.count
         if n <= ROOT_RECORD or not t.in_use[ROOT_RECORD] or not t.is_dir[ROOT_RECORD]:
             raise MftError("нет корневой папки в MFT")
@@ -428,17 +490,23 @@ class MftAnalyzer:
         files_of: dict[int, list[int]] = {}
         cloud_of: dict[int, int] = {}
         skipped_links = 0
-        parent, attrs, is_dir, raw_name = t.parent, t.attrs, t.is_dir, t.raw_name
+        parent, attrs, is_dir, name_off, reparse = t.parent, t.attrs, t.is_dir, t.name_off, t.reparse
         for i in compress(range(FIRST_USER_RECORD, n), t.in_use[FIRST_USER_RECORD:]):
-            if raw_name[i] is None:
+            if name_off[i] < 0:
                 continue
+            if cancel is not None and not i & 0xFFFF and cancel.is_set():
+                raise _Cancelled
             p = parent[i]
             if p == i:
                 continue
             a = attrs[i]
             if a & FILE_ATTRIBUTE_REPARSE_POINT:
-                skipped_links += 1
-            elif is_dir[i]:
+                tag = reparse.get(i)
+                # Ссылка (или тег неизвестен) — не считаем, как и обычный обход.
+                if tag is None or tag & REPARSE_TAG_NAME_SURROGATE:
+                    skipped_links += 1
+                    continue
+            if is_dir[i]:
                 if p in children:
                     children[p].append(i)
                 else:
@@ -469,11 +537,14 @@ class MftAnalyzer:
         order: list[DirNode] = [root_node]
         queue: list[tuple[int, DirNode]] = [(start, root_node)]
         size = t.size
+        alloc = t.alloc
         size_of = size.__getitem__
         top_n = self.top_n
         scanned = cloud = 0
         qi = 0
         while qi < len(queue):
+            if cancel is not None and not qi & 0x3FF and cancel.is_set():
+                raise _Cancelled
             rec, node = queue[qi]
             qi += 1
             base = node.path if node.path.endswith("\\") else node.path + "\\"
@@ -492,21 +563,19 @@ class MftAnalyzer:
             scanned += len(files)
             node.own_files = len(files)
             node.own_size = sum(map(size_of, files))
+            node.own_alloc = sum(map(alloc.__getitem__, files))
             best = files if len(files) <= top_n else heapq.nlargest(top_n, files, key=size_of)
             # FileItem создаём только для попавших в топ — экономия памяти на сотнях тысяч файлов
             node._top = [(size[f], f, FileItem(base + t.name(f), size[f], t.mtime(f))) for f in best]
         result.scanned_dirs = len(order)
         result.scanned_files = scanned
         result.cloud_only_files = cloud
-        for node in reversed(order):
-            node.size += node.own_size
-            node.files += node.own_files
-            par = node.parent
-            if par is not None:
-                par.size += node.size
-                par.files += node.files
-                par.dirs += node.dirs + 1
+        _sum_up(order)
         return result
+
+
+class _Cancelled(Exception):
+    pass
 
 
 # --------------------------------------------------------------- доступность

@@ -72,3 +72,34 @@ class TestSpaceAnalyzer(TempDirTestCase):
             self.assertGreaterEqual(res.errors, 1)
         finally:
             os.chmod(d, 0o755)
+
+
+class TestAccuracy(TempDirTestCase):
+    def test_hard_links_counted_once(self):
+        a = self.make_file("root/a/big.bin", 5000)
+        os.makedirs(self.tmp / "root" / "b")
+        os.link(a, self.tmp / "root" / "b" / "same.bin")
+        res = SpaceAnalyzer().analyze(str(self.tmp / "root"))
+        self.assertEqual(res.root.size, 5000)
+        self.assertEqual(res.root.files, 1)
+        self.assertEqual((res.hardlink_files, res.hardlink_bytes), (1, 5000))
+
+    def test_allocated_size_reported(self):
+        self.make_file("root/a.bin", 10)
+        self.make_file("root/sub/b.bin", 5000)
+        res = SpaceAnalyzer().analyze(str(self.tmp / "root"))
+        self.assertGreaterEqual(res.root.alloc, 5000)  # кластеры: на диске не меньше размера
+        self.assertEqual(res.root.alloc, res.root.own_alloc + res.root.children[0].alloc)
+
+    def test_junction_skipped_as_link(self):
+        if os.name != "nt":
+            self.skipTest("junction")
+        import _winapi
+
+        self.make_file("outside/huge.bin", 5000)
+        os.makedirs(self.tmp / "root")
+        _winapi.CreateJunction(str(self.tmp / "outside"), str(self.tmp / "root" / "j"))
+        res = SpaceAnalyzer().analyze(str(self.tmp / "root"))
+        self.assertEqual(res.root.size, 0)
+        self.assertEqual(res.skipped_links, 1)
+
