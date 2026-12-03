@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.2.0] — release date is set when the v1.2.0 tag is pushed
+## [1.2.0] — 2026-12-03
 
 ### Changed — name, distribution and release
 - **One name: Smart Disk Cleaner.** The program file is `SmartDiskCleaner.exe`; data lives in `%LOCALAPPDATA%\SmartDiskCleaner`. The old `%LOCALAPPDATA%\DiskCleaner` folder (settings, history, logs, quarantine) is moved there automatically on first start.
