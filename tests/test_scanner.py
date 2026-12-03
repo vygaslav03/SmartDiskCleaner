@@ -9,16 +9,16 @@ import unittest
 
 from app.core import categories as cats
 from app.core.categories import (
-    CATEGORIES,
     AGE_TEMP,
+    CATEGORIES,
     CategoryDef,
     RuleSpec,
     expand_template,
     resolve_category_rules,
 )
+from app.core.recycle_bin import RecycleBinInfo, parse_info_file
 from app.core.safety import SafetyPolicy
 from app.core.scanner import JunkScanner
-from app.core.recycle_bin import RecycleBinInfo, parse_info_file
 from app.models.file_item import FileItem
 from tests.helpers import TempDirTestCase
 

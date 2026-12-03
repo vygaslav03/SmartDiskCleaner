@@ -1,4 +1,4 @@
-"""Запуск приложения DiskCleaner."""
+"""Запуск приложения Smart Disk Cleaner."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def _set_app_user_model_id() -> None:
     try:
         import ctypes
 
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DiskCleaner.App.1")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("SmartDiskCleaner.App")
     except (OSError, AttributeError):
         pass
 
@@ -55,7 +55,7 @@ def main() -> int:
 
         return run_report()
 
-    from app import __app_name__, __version__
+    from app import __app_id__, __app_name__, __version__
     from app.utils.i18n import set_language
     from app.utils.logger import get_logger, setup_logging
     from app.utils.paths import logs_dir
@@ -107,7 +107,8 @@ def main() -> int:
     from app.ui.main_window import MainWindow
     from app.utils.paths import resource_path
 
-    app.setApplicationName(__app_name__)
+    app.setApplicationName(__app_id__)
+    app.setApplicationDisplayName(__app_name__)
     app.setApplicationVersion(__version__)
     icon = resource_path("assets/icon.ico")
     if icon.exists():

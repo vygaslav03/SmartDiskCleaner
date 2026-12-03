@@ -21,8 +21,8 @@ from __future__ import annotations
 import fnmatch
 import os
 import stat
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Iterable, Sequence
 
 from app.models.file_item import FileItem
 from app.utils import winpaths

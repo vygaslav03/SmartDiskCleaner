@@ -18,11 +18,11 @@ from PySide6.QtWidgets import (
 
 from app.core.disk_analyzer import get_disk_info
 from app.models.scan_result import ScanResult
+from app.ui.widgets import Card, StatCard, page_header
 from app.utils import winpaths
 from app.utils.format_size import format_size, format_timestamp
 from app.utils.i18n import tr
 from app.utils.permissions import is_admin
-from app.ui.widgets import Card, StatCard, page_header
 
 
 class DashboardPage(QWidget):

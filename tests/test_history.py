@@ -6,7 +6,7 @@ import json
 
 from app.core import history as h
 from app.core.categories import CategoryDef, RuleSpec
-from app.core.cleaner import CleanReport, Cleaner
+from app.core.cleaner import Cleaner, CleanReport
 from app.core.safety import SafetyPolicy
 from app.core.scanner import JunkScanner
 from tests.helpers import TempDirTestCase

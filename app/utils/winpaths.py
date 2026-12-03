@@ -11,7 +11,7 @@ import stat
 import string
 import sys
 import uuid
-from functools import lru_cache
+from functools import cache
 
 IS_WINDOWS = sys.platform == "win32"
 
@@ -105,7 +105,7 @@ def _sh_get_known_folder(folder_id: str) -> str | None:
             ole32.CoTaskMemFree(ctypes.cast(out, ctypes.c_void_p))
 
 
-@lru_cache(maxsize=None)
+@cache
 def known_folder(name: str) -> str:
     """Реальный путь Known Folder ('' если не удалось определить)."""
     path = None

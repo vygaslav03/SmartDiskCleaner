@@ -1,4 +1,4 @@
-"""Диагностический отчёт: `python run.py --memory-report` (или DiskCleaner.exe --memory-report).
+"""Диагностический отчёт: `python run.py --memory-report` (или SmartDiskCleaner.exe --memory-report).
 
 Только чтение. Нужен, чтобы проверить показатели на конкретном ПК:
   * сверить цифры с Диспетчером задач / Монитором ресурсов / RAMMap;
@@ -44,7 +44,7 @@ def build_report(samples: int = 6, interval: float = 1.0) -> list[str]:
 
     lines: list[str] = []
     add = lines.append
-    add(f"DiskCleaner memory report — {time.strftime('%Y-%m-%d %H:%M:%S')}")
+    add(f"Smart Disk Cleaner memory report — {time.strftime('%Y-%m-%d %H:%M:%S')}")
     add(f"OS: {os_label()}, Python {platform.python_version()}, admin={is_admin()}")
     ws0, pb0 = own_process_memory()
     add(f"Own memory at start: working set {format_size(ws0)}, private {format_size(pb0 or 0)}")

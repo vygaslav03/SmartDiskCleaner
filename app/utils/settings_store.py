@@ -116,7 +116,7 @@ def load_settings(path: Path | None = None) -> Settings:
     global LOAD_ERROR_BACKUP
     path = path or settings_path()
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open(path, encoding="utf-8") as fh:
             raw = json.load(fh)
         if not isinstance(raw, dict):
             raise ValueError("settings root is not an object")

@@ -12,9 +12,9 @@ from __future__ import annotations
 
 import ctypes
 import sys
+from collections.abc import Iterator
 from ctypes import wintypes
 from dataclasses import dataclass
-from typing import Iterator
 
 from app.memory.models import PagefileInfo
 from app.utils.logger import get_logger

@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import os
 import time
+from collections.abc import Callable
 from dataclasses import replace
-from typing import Callable
 
 from app.memory import winapi
 from app.memory.models import PagefileConfig, ProcessMemory, SystemMemory
@@ -212,8 +212,8 @@ class ProcessCollector:
                     name = proc.name()
                     create_time = proc.create_time()
                     mi = proc.memory_info()
-                    handles = _safe(lambda: proc.num_handles()) if winapi.IS_WINDOWS else None
-                    cpu = _safe(lambda: sum(proc.cpu_times()[:2]))
+                    handles = _safe(lambda p=proc: p.num_handles()) if winapi.IS_WINDOWS else None
+                    cpu = _safe(lambda p=proc: sum(p.cpu_times()[:2]))
                     key = (proc.pid, round(create_time, 3))
                     static = self._static.get(key)
                     if static is None:

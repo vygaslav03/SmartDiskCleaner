@@ -1,7 +1,8 @@
 @echo off
 REM ===========================================================
-REM  DiskCleaner - build a single-file DiskCleaner.exe
-REM  Result: dist\DiskCleaner.exe (runs on Windows 10/11 without Python)
+REM  Smart Disk Cleaner - build SmartDiskCleaner.exe
+REM  Result: dist\SmartDiskCleaner\SmartDiskCleaner.exe (folder build, no Python needed)
+REM  and, if Inno Setup 6 is installed, dist\SmartDiskCleaner-<version>-setup.exe
 REM ===========================================================
 setlocal
 cd /d "%~dp0"

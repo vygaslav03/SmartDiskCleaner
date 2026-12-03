@@ -24,10 +24,10 @@ from PySide6.QtWidgets import (
 )
 
 from app import __version__
+from app.ui.widgets import Card, page_header
 from app.utils.i18n import tr
 from app.utils.paths import logs_dir
 from app.utils.settings_store import Settings, save_settings
-from app.ui.widgets import Card, page_header
 
 
 class SettingsPage(QWidget):

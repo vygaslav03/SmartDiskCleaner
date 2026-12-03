@@ -20,11 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from app import __app_name__, __version__
-from app.utils.i18n import tr
-from app.utils.logger import get_logger
-from app.utils.paths import resource_path
-from app.utils.permissions import is_admin, relaunch_as_admin
-from app.utils.settings_store import Settings
+from app.memory.monitor import MemoryMonitor
 from app.ui import theme, workers
 from app.ui.analyzer import AnalyzerPage
 from app.ui.cleaner import CleanerPage
@@ -33,9 +29,13 @@ from app.ui.duplicates import DuplicatesPage
 from app.ui.history import HistoryPage
 from app.ui.large_files import LargeFilesPage
 from app.ui.memory import MemoryPage
-from app.memory.monitor import MemoryMonitor
 from app.ui.quarantine import QuarantinePage
 from app.ui.settings import SettingsPage
+from app.utils.i18n import tr
+from app.utils.logger import get_logger
+from app.utils.paths import resource_path
+from app.utils.permissions import is_admin, relaunch_as_admin
+from app.utils.settings_store import Settings
 
 # Сколько окно ждёт остановки фоновых задач при закрытии.
 EXIT_WAIT_MS = 10_000

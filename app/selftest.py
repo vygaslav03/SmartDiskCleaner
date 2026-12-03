@@ -123,7 +123,7 @@ def run_selftest() -> int:
     sys.excepthook = hook
 
     app = QApplication.instance() or QApplication(sys.argv)
-    _log(f"DiskCleaner {__version__}, Python {sys.version.split()[0]}, admin={is_admin()}")
+    _log(f"Smart Disk Cleaner {__version__}, Python {sys.version.split()[0]}, admin={is_admin()}")
 
     # Песочница внутри папки программы: %TEMP% лежит в AppData, а AppData
     # защищена политикой для больших файлов и дубликатов.

@@ -15,8 +15,8 @@ from __future__ import annotations
 import glob
 import os
 import tempfile
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Callable, Mapping
 
 from app.core.safety import ResolvedRule, SafetyPolicy
 from app.utils import winpaths

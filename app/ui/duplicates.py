@@ -21,18 +21,18 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.core.history import KIND_DUPLICATES, get_history, make_entry
-from app.core.cleaner import MODE_RECYCLE, CleanReport, Cleaner
+from app.core.cleaner import MODE_RECYCLE, Cleaner, CleanReport
 from app.core.duplicate_finder import DuplicateFinder, DuplicatesResult
+from app.core.history import KIND_DUPLICATES, get_history, make_entry
 from app.core.safety import SafetyPolicy
 from app.models.file_item import DuplicateGroup, FileItem
+from app.ui.cleaner import format_failures
+from app.ui.widgets import Card, ConfirmDeleteDialog, open_in_explorer, page_header
+from app.ui.workers import Task
 from app.utils import winpaths
 from app.utils.format_size import format_size, format_timestamp
 from app.utils.i18n import tr
 from app.utils.settings_store import Settings, save_settings
-from app.ui.cleaner import format_failures
-from app.ui.widgets import Card, ConfirmDeleteDialog, open_in_explorer, page_header
-from app.ui.workers import Task
 
 GROUPS_PAGE = 300
 MIN_SIZES_KB = (100, 1024, 10 * 1024, 100 * 1024)

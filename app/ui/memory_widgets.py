@@ -152,7 +152,7 @@ class CompositionBar(QWidget):
         f = QFont(self.font())
         f.setPointSizeF(9.5)
         p.setFont(f)
-        for (label, value, color, _tip), (text, item_w) in zip(self._parts, self._legend_items()):
+        for (_label, _value, color, _tip), (text, item_w) in zip(self._parts, self._legend_items()):
             if x + item_w > self.width() and x > 0:
                 x = 0.0
                 y += 20

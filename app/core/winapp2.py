@@ -18,9 +18,9 @@ from __future__ import annotations
 import glob
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Mapping
 
 from app.core.categories import AGE_TEMP, CategoryDef, ExcludeSpec, RuleSpec
 from app.utils.logger import get_logger

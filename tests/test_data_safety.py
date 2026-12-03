@@ -377,7 +377,7 @@ class TestPortableMarker(TempDirTestCase):
                 mock.patch.object(paths, "project_root", return_value=exe_dir), \
                 mock.patch.dict(os.environ, {"LOCALAPPDATA": str(local)}):
             d = paths.data_dir()
-            self.assertEqual(d, local / paths.__app_name__)
+            self.assertEqual(d, local / paths.__app_id__)
             self.assertTrue((d / "settings.json").exists())  # перенесено
             paths._DATA_DIR = None
             (exe_dir / "portable.txt").write_text("", encoding="utf-8")
@@ -410,3 +410,29 @@ class TestWinapp2ExcludeFailClosed(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestLegacyDataMigration(TempDirTestCase):
+    def test_old_folder_renamed_with_quarantine(self):
+        from app.utils import paths
+
+        local = self.make_dir("LocalAppData")
+        self.make_file("LocalAppData/DiskCleaner/settings.json", content=b"{}")
+        self.make_file("LocalAppData/DiskCleaner/Quarantine/s1/files/0000001", content=b"x")
+        with mock.patch.object(paths, "_MIGRATED", False), mock.patch.dict(os.environ, {"LOCALAPPDATA": str(local)}):
+            paths.migrate_legacy_local_data()
+        new = local / "SmartDiskCleaner"
+        self.assertTrue((new / "settings.json").exists())
+        self.assertTrue((new / "Quarantine" / "s1" / "files" / "0000001").exists())
+        self.assertFalse((local / "DiskCleaner").exists())
+
+    def test_existing_new_folder_left_alone(self):
+        from app.utils import paths
+
+        local = self.make_dir("LocalAppData")
+        self.make_file("LocalAppData/DiskCleaner/settings.json", content=b"old")
+        self.make_file("LocalAppData/SmartDiskCleaner/settings.json", content=b"new")
+        with mock.patch.object(paths, "_MIGRATED", False), mock.patch.dict(os.environ, {"LOCALAPPDATA": str(local)}):
+            paths.migrate_legacy_local_data()
+        self.assertEqual((local / "SmartDiskCleaner" / "settings.json").read_bytes(), b"new")
+        self.assertTrue((local / "DiskCleaner").exists())
