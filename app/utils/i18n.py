@@ -55,16 +55,16 @@ RU: dict[str, str] = {
     "settings.corrupt_text": "Файл настроек не удалось прочитать, используются значения по умолчанию. Ваши исключения из очистки сейчас НЕ действуют.\n\nКопия повреждённого файла: {backup}\n\nПроверьте исключения на вкладке «Настройки» перед очисткой.",
     "group.winapp2": "Правила Winapp2.ini (импорт)",
     "wa2.desc": "Правило очистки из импортированного Winapp2.ini.",
-    "wa2.source_tip": "Источник: Winapp2.ini. Правило прошло проверки безопасности DiskCleaner; реестр не затрагивается.",
+    "wa2.source_tip": "Источник: Winapp2.ini. Правило прошло проверки безопасности Smart Disk Cleaner; реестр не затрагивается.",
     "set.winapp2": "Правила Winapp2.ini",
-    "set.winapp2_hint": "Открытая база правил очистки для сотен программ (github.com/MoscaDotTo/Winapp2). Скачайте winapp2.ini сами и импортируйте его — DiskCleaner не выходит в интернет. Поддерживаются только правила для файлов (FileKey); очистка реестра игнорируется. Каждое правило проходит те же проверки безопасности, что и встроенные; показываются только правила для установленных у вас программ, и они не входят в Smart Clean.",
+    "set.winapp2_hint": "Открытая база правил очистки для сотен программ (github.com/MoscaDotTo/Winapp2). Скачайте winapp2.ini сами и импортируйте его — Smart Disk Cleaner не выходит в интернет. Поддерживаются только правила для файлов (FileKey); очистка реестра игнорируется. Каждое правило проходит те же проверки безопасности, что и встроенные; показываются только правила для установленных у вас программ, и они не входят в Smart Clean.",
     "set.winapp2_import": "Импортировать winapp2.ini…",
     "set.winapp2_remove": "Отключить",
     "set.winapp2_status_none": "Не подключено.",
     "set.winapp2_status": "Подключено: правил для файлов — {entries}. Пропущено: только реестр — {registry}, неподдерживаемых путей — {unsupported}. Применимость к вашему ПК проверяется при сканировании.",
     "set.winapp2_imported": "Импортировано правил: {entries}. Они появятся в группе «Правила Winapp2.ini» при следующем сканировании.",
     "set.winapp2_failed": "Не удалось импортировать файл: {error}",
-    "set.winapp2_remove_confirm": "Отключить правила Winapp2.ini? Будет удалена только копия файла правил, сделанная DiskCleaner.",
+    "set.winapp2_remove_confirm": "Отключить правила Winapp2.ini? Будет удалена только копия файла правил, сделанная Smart Disk Cleaner.",
     "nav.history": "История",
     "btn.apply": "Применить",
     "btn.close": "Закрыть",
@@ -104,7 +104,7 @@ RU: dict[str, str] = {
     "clean.tool_running": "{category}: выполняется средствами Windows…",
     "clean.tool_percent": "{category}: {percent}%",
     "running.title": "Программы запущены",
-    "running.text": "Эти программы сейчас открыты и держат свои файлы кэша:\n\n{names}\n\nЗакройте их и нажмите «Проверить снова». DiskCleaner не закрывает программы сам, чтобы вы не потеряли открытые вкладки и несохранённые данные.",
+    "running.text": "Эти программы сейчас открыты и держат свои файлы кэша:\n\n{names}\n\nЗакройте их и нажмите «Проверить снова». Smart Disk Cleaner не закрывает программы сам, чтобы вы не потеряли открытые вкладки и несохранённые данные.",
     "running.recheck": "Проверить снова",
     "running.skip": "Пропустить эти категории",
     "running.anyway": "Продолжить (занятое пропустится)",
@@ -310,7 +310,7 @@ RU: dict[str, str] = {
     "set.exclusions": "Исключения",
     "set.exclusions_hint": "В эти папки программа никогда не заходит и ничего в них не удаляет.",
     "set.about": "О программе",
-    "set.about_text": "DiskCleaner {version}\nВсе операции выполняются локально. Программа не отправляет в интернет имена файлов, пути, хеши, системную информацию и логи. Нет телеметрии, рекламы и аккаунтов.",
+    "set.about_text": "Smart Disk Cleaner {version}\nВсе операции выполняются локально. Программа не отправляет в интернет имена файлов, пути, хеши, системную информацию и логи. Нет телеметрии, рекламы и аккаунтов.",
     "set.open_logs": "Открыть папку с логами",
     "set.saved": "Настройки сохранены.",
     "set.save_failed": "Не удалось сохранить настройки.",
@@ -331,7 +331,7 @@ RU: dict[str, str] = {
     # errors
     "error.title": "Ошибка",
     "error.task_failed": "Операция завершилась с ошибкой: {error}",
-    "error.unexpected": "Непредвиденная ошибка: {error}\nПодробности записаны в logs/app.log.",
+    "error.unexpected": "Непредвиденная ошибка: {error}\nПодробности записаны в журнал:\n{log}",
     # groups
     "group.windows": "Windows",
     "group.temp": "Временные файлы",
@@ -414,9 +414,28 @@ RU: dict[str, str] = {
     "reason.os_error": "Ошибка файловой системы",
     "reason.trash_unavailable": "Корзина недоступна",
     "reason.recycle_failed": "Не удалось очистить корзину",
+    "set.restart_language_now": "Язык меняется после перезапуска. Перезапустить сейчас?",
+    "admin.other_user": "Права администратора получены под другой учётной записью ({current}), а программу запускал(а) {origin}.\n\nОчистка временных файлов и кэшей браузеров будет выполняться в профиле {current}, а не {origin}. Чтобы чистить свой профиль, запускайте программу от администратора, войдя в Windows как {origin}.",
+    "dup.roots_protected": "Эти папки защищены (системные, AppData или исключения) и не будут обысканы:\n{folders}",
 }
 
 UK: dict[str, str] = {
+    "cat.brave": "Brave",
+    "cat.chrome": "Google Chrome",
+    "cat.crash_dumps.desc": "CrashDumps, Minidump, MEMORY.DMP, LiveKernelReports",
+    "cat.discord": "Discord",
+    "cat.discord.desc": "Cache, Code Cache, GPUCache",
+    "cat.edge": "Microsoft Edge",
+    "cat.firefox": "Mozilla Firefox",
+    "cat.opera": "Opera / Opera GX",
+    "cat.spotify": "Spotify",
+    "cat.steam": "Steam",
+    "cat.telegram": "Telegram Desktop",
+    "cat.user_temp.desc": "%TEMP% і %LOCALAPPDATA%\\Temp",
+    "cat.vscode": "Visual Studio Code",
+    "cat.vscode.desc": "Cache, CachedData, GPUCache, CachedExtensionVSIXs",
+    "cat.wer_reports.desc": "Windows Error Reporting: ReportArchive, ReportQueue",
+    "cat.win_temp.desc": "C:\\Windows\\Temp",
     "nav.quarantine": "Карантин",
     "q.title": "Карантин",
     "q.subtitle_on": "Очищене сміття зберігається тут {days} дн. — його можна відновити. Потім воно видаляється автоматично.",
@@ -464,16 +483,16 @@ UK: dict[str, str] = {
     "settings.corrupt_text": "Файл налаштувань не вдалося прочитати, використовуються значення за замовчуванням. Ваші винятки з очищення зараз НЕ діють.\n\nКопія пошкодженого файлу: {backup}\n\nПеревірте винятки на вкладці «Налаштування» перед очищенням.",
     "group.winapp2": "Правила Winapp2.ini (імпорт)",
     "wa2.desc": "Правило очищення з імпортованого Winapp2.ini.",
-    "wa2.source_tip": "Джерело: Winapp2.ini. Правило пройшло перевірки безпеки DiskCleaner; реєстр не зачіпається.",
+    "wa2.source_tip": "Джерело: Winapp2.ini. Правило пройшло перевірки безпеки Smart Disk Cleaner; реєстр не зачіпається.",
     "set.winapp2": "Правила Winapp2.ini",
-    "set.winapp2_hint": "Відкрита база правил очищення для сотень програм (github.com/MoscaDotTo/Winapp2). Завантажте winapp2.ini самі та імпортуйте його — DiskCleaner не виходить в інтернет. Підтримуються лише правила для файлів (FileKey); очищення реєстру ігнорується. Кожне правило проходить ті самі перевірки безпеки, що й вбудовані; показуються лише правила для встановлених у вас програм, і вони не входять до Smart Clean.",
+    "set.winapp2_hint": "Відкрита база правил очищення для сотень програм (github.com/MoscaDotTo/Winapp2). Завантажте winapp2.ini самі та імпортуйте його — Smart Disk Cleaner не виходить в інтернет. Підтримуються лише правила для файлів (FileKey); очищення реєстру ігнорується. Кожне правило проходить ті самі перевірки безпеки, що й вбудовані; показуються лише правила для встановлених у вас програм, і вони не входять до Smart Clean.",
     "set.winapp2_import": "Імпортувати winapp2.ini…",
     "set.winapp2_remove": "Вимкнути",
     "set.winapp2_status_none": "Не підключено.",
     "set.winapp2_status": "Підключено: правил для файлів — {entries}. Пропущено: лише реєстр — {registry}, непідтримуваних шляхів — {unsupported}. Застосовність до вашого ПК перевіряється під час сканування.",
     "set.winapp2_imported": "Імпортовано правил: {entries}. Вони з'являться в групі «Правила Winapp2.ini» під час наступного сканування.",
     "set.winapp2_failed": "Не вдалося імпортувати файл: {error}",
-    "set.winapp2_remove_confirm": "Вимкнути правила Winapp2.ini? Буде видалено лише копію файлу правил, зроблену DiskCleaner.",
+    "set.winapp2_remove_confirm": "Вимкнути правила Winapp2.ini? Буде видалено лише копію файлу правил, зроблену Smart Disk Cleaner.",
     "nav.history": "Історія",
     "btn.apply": "Застосувати",
     "btn.close": "Закрити",
@@ -513,7 +532,7 @@ UK: dict[str, str] = {
     "clean.tool_running": "{category}: виконується засобами Windows…",
     "clean.tool_percent": "{category}: {percent}%",
     "running.title": "Програми запущено",
-    "running.text": "Ці програми зараз відкриті й тримають свої файли кешу:\n\n{names}\n\nЗакрийте їх і натисніть «Перевірити знову». DiskCleaner не закриває програми сам, щоб ви не втратили відкриті вкладки й незбережені дані.",
+    "running.text": "Ці програми зараз відкриті й тримають свої файли кешу:\n\n{names}\n\nЗакрийте їх і натисніть «Перевірити знову». Smart Disk Cleaner не закриває програми сам, щоб ви не втратили відкриті вкладки й незбережені дані.",
     "running.recheck": "Перевірити знову",
     "running.skip": "Пропустити ці категорії",
     "running.anyway": "Продовжити (зайняте пропуститься)",
@@ -709,7 +728,7 @@ UK: dict[str, str] = {
     "set.exclusions": "Винятки",
     "set.exclusions_hint": "У ці теки програма ніколи не заходить і нічого в них не видаляє.",
     "set.about": "Про програму",
-    "set.about_text": "DiskCleaner {version}\nУсі операції виконуються локально. Програма не надсилає в інтернет імена файлів, шляхи, хеші, системну інформацію та логи. Немає телеметрії, реклами та акаунтів.",
+    "set.about_text": "Smart Disk Cleaner {version}\nУсі операції виконуються локально. Програма не надсилає в інтернет імена файлів, шляхи, хеші, системну інформацію та логи. Немає телеметрії, реклами та акаунтів.",
     "set.open_logs": "Відкрити теку з логами",
     "set.saved": "Налаштування збережено.",
     "set.save_failed": "Не вдалося зберегти налаштування.",
@@ -728,7 +747,7 @@ UK: dict[str, str] = {
     "admin.busy": "Дочекайтеся завершення поточної операції.",
     "error.title": "Помилка",
     "error.task_failed": "Операція завершилася з помилкою: {error}",
-    "error.unexpected": "Непередбачена помилка: {error}\nПодробиці записано в logs/app.log.",
+    "error.unexpected": "Непередбачена помилка: {error}\nПодробиці записано в журнал:\n{log}",
     "group.windows": "Windows",
     "group.temp": "Тимчасові файли",
     "group.browsers": "Кеш браузерів",
@@ -791,9 +810,28 @@ UK: dict[str, str] = {
     "reason.os_error": "Помилка файлової системи",
     "reason.trash_unavailable": "Кошик недоступний",
     "reason.recycle_failed": "Не вдалося очистити кошик",
+    "set.restart_language_now": "Мова змінюється після перезапуску. Перезапустити зараз?",
+    "admin.other_user": "Права адміністратора отримано під іншим обліковим записом ({current}), а програму запускав(ла) {origin}.\n\nОчищення тимчасових файлів і кешів браузерів відбуватиметься в профілі {current}, а не {origin}. Щоб чистити свій профіль, запускайте програму від адміністратора, увійшовши у Windows як {origin}.",
+    "dup.roots_protected": "Ці теки захищені (системні, AppData або винятки) і не будуть обшукані:\n{folders}",
 }
 
 EN: dict[str, str] = {
+    "cat.brave": "Brave",
+    "cat.chrome": "Google Chrome",
+    "cat.crash_dumps.desc": "CrashDumps, Minidump, MEMORY.DMP, LiveKernelReports",
+    "cat.discord": "Discord",
+    "cat.discord.desc": "Cache, Code Cache, GPUCache",
+    "cat.edge": "Microsoft Edge",
+    "cat.firefox": "Mozilla Firefox",
+    "cat.opera": "Opera / Opera GX",
+    "cat.spotify": "Spotify",
+    "cat.steam": "Steam",
+    "cat.telegram": "Telegram Desktop",
+    "cat.user_temp.desc": "%TEMP% and %LOCALAPPDATA%\\Temp",
+    "cat.vscode": "Visual Studio Code",
+    "cat.vscode.desc": "Cache, CachedData, GPUCache, CachedExtensionVSIXs",
+    "cat.wer_reports.desc": "Windows Error Reporting: ReportArchive, ReportQueue",
+    "cat.win_temp.desc": "C:\\Windows\\Temp",
     "nav.quarantine": "Quarantine",
     "q.title": "Quarantine",
     "q.subtitle_on": "Cleaned junk is kept here for {days} days so you can restore it, then it is deleted automatically.",
@@ -841,16 +879,16 @@ EN: dict[str, str] = {
     "settings.corrupt_text": "The settings file could not be read; defaults are in use. Your cleaning exclusions are NOT active right now.\n\nA copy of the damaged file: {backup}\n\nCheck the exclusions on the Settings page before cleaning.",
     "group.winapp2": "Winapp2.ini rules (imported)",
     "wa2.desc": "Cleaning rule from the imported Winapp2.ini.",
-    "wa2.source_tip": "Source: Winapp2.ini. The rule passed DiskCleaner safety checks; the registry is never touched.",
+    "wa2.source_tip": "Source: Winapp2.ini. The rule passed Smart Disk Cleaner safety checks; the registry is never touched.",
     "set.winapp2": "Winapp2.ini rules",
-    "set.winapp2_hint": "An open database of cleaning rules for hundreds of programs (github.com/MoscaDotTo/Winapp2). Download winapp2.ini yourself and import it — DiskCleaner never goes online. Only file rules (FileKey) are supported; registry cleaning is ignored. Every rule passes the same safety checks as the built-in ones; only rules for programs installed on your PC are shown, and they are not part of Smart Clean.",
+    "set.winapp2_hint": "An open database of cleaning rules for hundreds of programs (github.com/MoscaDotTo/Winapp2). Download winapp2.ini yourself and import it — Smart Disk Cleaner never goes online. Only file rules (FileKey) are supported; registry cleaning is ignored. Every rule passes the same safety checks as the built-in ones; only rules for programs installed on your PC are shown, and they are not part of Smart Clean.",
     "set.winapp2_import": "Import winapp2.ini…",
     "set.winapp2_remove": "Disable",
     "set.winapp2_status_none": "Not connected.",
     "set.winapp2_status": "Connected: file rules — {entries}. Skipped: registry-only — {registry}, unsupported paths — {unsupported}. Applicability to your PC is checked during the scan.",
     "set.winapp2_imported": "Imported rules: {entries}. They will appear in the “Winapp2.ini rules” group on the next scan.",
     "set.winapp2_failed": "Could not import the file: {error}",
-    "set.winapp2_remove_confirm": "Disable Winapp2.ini rules? Only DiskCleaner's own copy of the rules file is removed.",
+    "set.winapp2_remove_confirm": "Disable Winapp2.ini rules? Only Smart Disk Cleaner's own copy of the rules file is removed.",
     "nav.history": "History",
     "btn.apply": "Apply",
     "btn.close": "Close",
@@ -890,7 +928,7 @@ EN: dict[str, str] = {
     "clean.tool_running": "{category}: running with Windows tools…",
     "clean.tool_percent": "{category}: {percent}%",
     "running.title": "Programs are running",
-    "running.text": "These programs are open and hold their cache files:\n\n{names}\n\nClose them and press “Check again”. DiskCleaner never closes programs itself, so you don't lose open tabs or unsaved data.",
+    "running.text": "These programs are open and hold their cache files:\n\n{names}\n\nClose them and press “Check again”. Smart Disk Cleaner never closes programs itself, so you don't lose open tabs or unsaved data.",
     "running.recheck": "Check again",
     "running.skip": "Skip these categories",
     "running.anyway": "Continue (files in use are skipped)",
@@ -1086,7 +1124,7 @@ EN: dict[str, str] = {
     "set.exclusions": "Exclusions",
     "set.exclusions_hint": "The program never enters these folders and never deletes anything in them.",
     "set.about": "About",
-    "set.about_text": "DiskCleaner {version}\nEverything runs locally. File names, paths, hashes, system information and logs are never sent anywhere. No telemetry, ads or accounts.",
+    "set.about_text": "Smart Disk Cleaner {version}\nEverything runs locally. File names, paths, hashes, system information and logs are never sent anywhere. No telemetry, ads or accounts.",
     "set.open_logs": "Open logs folder",
     "set.saved": "Settings saved.",
     "set.save_failed": "Could not save settings.",
@@ -1105,7 +1143,7 @@ EN: dict[str, str] = {
     "admin.busy": "Wait for the current operation to finish.",
     "error.title": "Error",
     "error.task_failed": "The operation failed: {error}",
-    "error.unexpected": "Unexpected error: {error}\nDetails were written to logs/app.log.",
+    "error.unexpected": "Unexpected error: {error}\nDetails were written to the log:\n{log}",
     "group.windows": "Windows",
     "group.temp": "Temporary Files",
     "group.browsers": "Browser Cache",
@@ -1168,6 +1206,9 @@ EN: dict[str, str] = {
     "reason.os_error": "File system error",
     "reason.trash_unavailable": "Recycle Bin unavailable",
     "reason.recycle_failed": "Could not empty the Recycle Bin",
+    "set.restart_language_now": "The language changes after a restart. Restart now?",
+    "admin.other_user": "Administrator rights were granted to another account ({current}), but the program was started by {origin}.\n\nTemp files and browser caches will be cleaned in the profile of {current}, not {origin}. To clean your own profile, run the program as administrator while signed in to Windows as {origin}.",
+    "dup.roots_protected": "These folders are protected (system, AppData or exclusions) and will not be searched:\n{folders}",
 }
 
 from app.utils import i18n_memory as _mem  # noqa: E402 - строки раздела «Память»
@@ -1181,7 +1222,21 @@ LANGS = {"ru": RU, "uk": UK, "en": EN}
 
 def set_language(code: str) -> None:
     global _current
-    _current = code if code in LANGS else "ru"
+    _current = code if code in LANGS else system_language()
+
+
+def system_language() -> str:
+    """Язык интерфейса Windows: ru / uk, для всех остальных — en."""
+    try:
+        import ctypes
+
+        lang = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF  # первичный язык
+    except (AttributeError, OSError):
+        import locale
+
+        code = (locale.getlocale()[0] or "").lower()
+        return "ru" if code.startswith("ru") else "uk" if code.startswith("uk") else "en"
+    return {0x19: "ru", 0x22: "uk"}.get(lang, "en")
 
 
 def current_language() -> str:
@@ -1189,10 +1244,9 @@ def current_language() -> str:
 
 
 def tr(key: str, **params) -> str:
-    """Перевод ключа. Недостающие строки берутся из русского, затем английского словаря."""
-    text = LANGS.get(_current, RU).get(key)
-    if text is None:
-        text = RU.get(key) if _current != "en" else EN.get(key)
+    """Перевод ключа. Недостающая строка берётся из английского словаря (а не из
+    русского: украинцу и англоязычному пользователю он не поможет), затем — ключ."""
+    text = LANGS.get(_current, EN).get(key)
     if text is None:
         text = EN.get(key) or RU.get(key) or key
     if params:

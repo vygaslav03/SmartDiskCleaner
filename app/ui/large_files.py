@@ -15,14 +15,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.core.history import KIND_LARGE, get_history, make_entry
-from app.core.cleaner import MODE_RECYCLE, CleanReport, Cleaner
+from app.core.cleaner import MODE_RECYCLE, Cleaner, CleanReport
 from app.core.disk_analyzer import LargeFileFinder, LargeFilesResult
+from app.core.history import KIND_LARGE, get_history, make_entry
 from app.core.safety import SafetyPolicy
-from app.utils import winpaths
-from app.utils.format_size import format_size
-from app.utils.i18n import tr
-from app.utils.settings_store import Settings
 from app.ui.cleaner import format_failures
 from app.ui.widgets import (
     ConfirmDeleteDialog,
@@ -32,6 +28,10 @@ from app.ui.widgets import (
     page_header,
 )
 from app.ui.workers import Task
+from app.utils import winpaths
+from app.utils.format_size import format_size
+from app.utils.i18n import tr
+from app.utils.settings_store import Settings
 
 THRESHOLDS_MB = (100, 500, 1024, 5 * 1024, 10 * 1024)
 

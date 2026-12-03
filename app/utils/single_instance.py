@@ -16,13 +16,13 @@ from __future__ import annotations
 
 import getpass
 import hashlib
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from PySide6.QtCore import QLockFile, QObject
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
-from app import __app_name__
+from app import __app_id__
 from app.utils.logger import get_logger
 
 log = get_logger("single_instance")
@@ -37,7 +37,7 @@ def _server_name() -> str:
     except Exception:  # noqa: BLE001
         user = "user"
     digest = hashlib.sha1(user.lower().encode("utf-8")).hexdigest()[:12]
-    return f"{__app_name__}-{digest}"
+    return f"{__app_id__}-{digest}"
 
 
 class SingleInstance(QObject):

@@ -62,7 +62,7 @@ class ActionJournal:
 
     def load(self) -> list[JournalEntry]:
         try:
-            with open(self.path, "r", encoding="utf-8") as fh:
+            with open(self.path, encoding="utf-8") as fh:
                 raw = json.load(fh)
         except FileNotFoundError:
             return []

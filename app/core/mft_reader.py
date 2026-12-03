@@ -357,7 +357,7 @@ class MftAnalyzer:
         # Очень фрагментированная MFT: остальные сегменты $DATA лежат в записях-продолжениях,
         # перечисленных в $ATTRIBUTE_LIST записи 0.
         ext_records: list[int] = []
-        for atype, pos, alen, nonres, _nl in _record_attrs(bytes(rec0), boot.record_size):
+        for atype, pos, _alen, nonres, _nl in _record_attrs(bytes(rec0), boot.record_size):
             if atype == ATTR_ATTRIBUTE_LIST and nonres:
                 # Список атрибутов вынесен из записи (очень фрагментированная MFT):
                 # не читаем его — без него таблица была бы неполной.

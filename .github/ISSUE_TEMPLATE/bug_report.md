@@ -18,4 +18,4 @@ labels: bug
 - Run as administrator: yes / no
 
 **Logs**
-Attach `logs\app.log` (next to `DiskCleaner.exe`). It contains no file contents, but it may contain file paths — review it before posting.
+Attach `%LOCALAPPDATA%\SmartDiskCleaner\logs\app.log` (Settings → About → Open log folder). It contains no file contents, but it may contain file paths — review it before posting.

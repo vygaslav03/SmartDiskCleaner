@@ -18,11 +18,11 @@ from PySide6.QtWidgets import (
 
 from app.core.disk_analyzer import get_disk_info
 from app.models.scan_result import ScanResult
+from app.ui.widgets import Card, StatCard, page_header
 from app.utils import winpaths
 from app.utils.format_size import format_size, format_timestamp
 from app.utils.i18n import tr
 from app.utils.permissions import is_admin
-from app.ui.widgets import Card, StatCard, page_header
 
 
 class DashboardPage(QWidget):
@@ -53,7 +53,7 @@ class DashboardPage(QWidget):
             self.drive_combo.setCurrentIndex(idx)
         self.drive_combo.currentIndexChanged.connect(self._on_drive_changed)
         refresh = QPushButton(tr("btn.refresh"))
-        refresh.clicked.connect(self.refresh_disk_info)
+        refresh.clicked.connect(self._refresh_all)
         drive_row.addWidget(lbl)
         drive_row.addWidget(self.drive_combo)
         drive_row.addWidget(refresh)
@@ -153,6 +153,25 @@ class DashboardPage(QWidget):
         self.scan_btn.setEnabled(not busy)
         self.smart_btn.setEnabled(not busy)
         self.drive_combo.setEnabled(not busy)
+
+    def _refresh_all(self) -> None:
+        """«Обновить»: заново прочитать список дисков (флешку могли вставить) и цифры."""
+        current = self.drive_combo.currentData()
+        drives = winpaths.list_drives()
+        if drives != [self.drive_combo.itemData(i) for i in range(self.drive_combo.count())]:
+            self.drive_combo.blockSignals(True)
+            self.drive_combo.clear()
+            for d in drives:
+                self.drive_combo.addItem(d, d)
+            idx = self.drive_combo.findData(current)
+            if idx < 0:
+                idx = max(0, self.drive_combo.findData(winpaths.system_drive()))
+            self.drive_combo.setCurrentIndex(idx)
+            self.drive_combo.blockSignals(False)
+            if self.drive_combo.currentData() != current:
+                self._on_drive_changed(self.drive_combo.currentIndex())
+                return
+        self.refresh_disk_info()
 
     def refresh_disk_info(self) -> None:
         drive = self.current_drive()

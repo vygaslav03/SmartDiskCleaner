@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QCloseEvent, QIcon
+from PySide6.QtGui import QCloseEvent, QGuiApplication, QIcon
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -20,11 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from app import __app_name__, __version__
-from app.utils.i18n import tr
-from app.utils.logger import get_logger
-from app.utils.paths import resource_path
-from app.utils.permissions import is_admin, relaunch_as_admin
-from app.utils.settings_store import Settings
+from app.memory.monitor import MemoryMonitor
 from app.ui import theme, workers
 from app.ui.analyzer import AnalyzerPage
 from app.ui.cleaner import CleanerPage
@@ -33,9 +29,13 @@ from app.ui.duplicates import DuplicatesPage
 from app.ui.history import HistoryPage
 from app.ui.large_files import LargeFilesPage
 from app.ui.memory import MemoryPage
-from app.memory.monitor import MemoryMonitor
 from app.ui.quarantine import QuarantinePage
 from app.ui.settings import SettingsPage
+from app.utils.i18n import tr
+from app.utils.logger import get_logger
+from app.utils.paths import resource_path
+from app.utils.permissions import is_admin, relaunch_as_admin
+from app.utils.settings_store import Settings
 
 # Сколько окно ждёт остановки фоновых задач при закрытии.
 EXIT_WAIT_MS = 10_000
@@ -67,8 +67,14 @@ class MainWindow(QMainWindow):
         icon_path = resource_path("assets/icon.ico")
         if icon_path.exists():
             self.setWindowIcon(QIcon(str(icon_path)))
-        self.resize(1180, 780)
-        self.setMinimumSize(960, 640)
+        # Минимальный размер не больше доступной области экрана (1366×768 при 125 % —
+        # это около 1093×582 логических пикселей): иначе низ окна не помещается.
+        avail = self.screen().availableGeometry() if self.screen() is not None else None
+        min_w, min_h = 960, 640
+        if avail is not None:
+            min_w, min_h = min(min_w, avail.width()), min(min_h, avail.height() - 40)
+        self.setMinimumSize(min_w, max(400, min_h))
+        self.resize(min(1180, avail.width()) if avail else 1180, min(780, avail.height() - 40) if avail else 780)
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -159,6 +165,11 @@ class MainWindow(QMainWindow):
         self.large.files_deleted.connect(lambda r: self.dashboard.on_cleaned(r.freed_bytes))
         self.duplicates.files_deleted.connect(lambda r: self.dashboard.on_cleaned(r.freed_bytes))
         self.settings_page.settings_changed.connect(self._on_settings_changed)
+        self.settings_page.restart_requested.connect(self.restart)
+        # Тема «как в системе» меняется вместе с темой Windows, без перезапуска.
+        hints = QGuiApplication.styleHints()
+        if hasattr(hints, "colorSchemeChanged"):
+            hints.colorSchemeChanged.connect(self._on_system_scheme_changed)
         self.analyzer.find_large_requested.connect(self._find_large_in)
 
         self.statusBar().showMessage(tr("app.ready"))
@@ -204,6 +215,25 @@ class MainWindow(QMainWindow):
         if app is not None:
             theme.apply_theme(app, settings.theme)
         log.info("Настройки изменены")
+
+    def _on_system_scheme_changed(self, *_args) -> None:
+        if self.settings.theme != "system":
+            return
+        app = QApplication.instance()
+        if app is not None:
+            theme.apply_theme(app, "system")
+            self.update()
+
+    def restart(self) -> None:
+        """Перезапуск (смена языка). Новый процесс дождётся, пока этот освободит блокировку."""
+        if self._any_busy():
+            QMessageBox.information(self, __app_name__, tr("admin.busy"))
+            return
+        from app.utils.permissions import relaunch
+
+        if relaunch():
+            self._force_close = True
+            self.close()
 
     # ------------------------------------------------------------ elevation
     def _any_busy(self) -> bool:

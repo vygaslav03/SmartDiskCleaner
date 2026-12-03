@@ -6,7 +6,10 @@ import os
 import sys
 from pathlib import Path
 
-from app import __app_name__
+from app import LEGACY_APP_ID, __app_id__
+from app.utils.logger import get_logger
+
+log = get_logger("paths")
 
 
 def is_frozen() -> bool:
@@ -44,7 +47,7 @@ def _is_writable_dir(path: Path) -> bool:
 _DATA_DIR: Path | None = None
 
 # Файл-маркер портативного режима рядом с .exe: настройки и история хранятся рядом
-# с программой. Без маркера — всегда %LOCALAPPDATA%\DiskCleaner.
+# с программой. Без маркера — всегда %LOCALAPPDATA%\SmartDiskCleaner.
 PORTABLE_MARKERS = ("portable.txt", "portable")
 
 # Что переносится из старой «портативной» папки при первом запуске новой версии.
@@ -58,7 +61,7 @@ def is_portable() -> bool:
 
 def _local_data_dir() -> Path | None:
     local = os.environ.get("LOCALAPPDATA")
-    return Path(local) / __app_name__ if local else None
+    return Path(local) / __app_id__ if local else None
 
 
 def _migrate_legacy(src: Path, dst: Path) -> None:
@@ -82,7 +85,7 @@ def _migrate_legacy(src: Path, dst: Path) -> None:
 def data_dir() -> Path:
     """Папка для settings.json, history.json и logs/.
 
-    * собранный .exe: %LOCALAPPDATA%\\DiskCleaner; рядом с .exe — только если там
+    * собранный .exe: %LOCALAPPDATA%\\SmartDiskCleaner; рядом с .exe — только если там
       лежит маркер portable.txt (явный портативный режим).
       Раньше выбор зависел от того, можно ли писать в папку программы, — и обычный
       запуск и запуск «от администратора» из Program Files читали РАЗНЫЕ настройки
@@ -92,6 +95,7 @@ def data_dir() -> Path:
     global _DATA_DIR
     if _DATA_DIR is not None:
         return _DATA_DIR
+    migrate_legacy_local_data()
     root = project_root()
     local = _local_data_dir()
     if not is_frozen() or is_portable():
@@ -100,7 +104,7 @@ def data_dir() -> Path:
         candidates = []
     if local is not None:
         candidates.append(local)
-    candidates.append(Path.home() / f".{__app_name__.lower()}")
+    candidates.append(Path.home() / f".{__app_id__.lower()}")
     for cand in candidates:
         if _is_writable_dir(cand):
             _DATA_DIR = cand
@@ -131,8 +135,35 @@ def own_private_dirs() -> list[str]:
     return out
 
 
+_MIGRATED = False
+
+
+def migrate_legacy_local_data() -> None:
+    """%LOCALAPPDATA%\\DiskCleaner -> %LOCALAPPDATA%\\SmartDiskCleaner (один раз).
+
+    Переименование в пределах тома мгновенное и переносит всё сразу: настройки,
+    историю, логи и карантин (файлы в нём можно будет восстановить, как раньше).
+    Если новая папка уже есть — ничего не трогаем.
+    """
+    global _MIGRATED
+    if _MIGRATED:
+        return
+    _MIGRATED = True
+    local = os.environ.get("LOCALAPPDATA")
+    if not local:
+        return
+    old, new = Path(local) / LEGACY_APP_ID, Path(local) / __app_id__
+    try:
+        if old.is_dir() and not old.is_symlink() and not new.exists():
+            os.rename(old, new)
+            log.info("Данные перенесены: %s -> %s", old, new)
+    except OSError as exc:
+        log.warning("Не удалось перенести данные из %s: %s", old, exc)
+
+
 def quarantine_dir() -> Path:
-    """Папка карантина: %LOCALAPPDATA%\\DiskCleaner\\Quarantine (тот же диск, что и мусор)."""
+    """Папка карантина: %LOCALAPPDATA%\\SmartDiskCleaner\\Quarantine (тот же диск, что и мусор)."""
+    migrate_legacy_local_data()
     local = os.environ.get("LOCALAPPDATA")
     try:
         from app.utils.winpaths import known_folder
@@ -141,7 +172,7 @@ def quarantine_dir() -> Path:
     except Exception:  # noqa: BLE001
         pass
     if local:
-        return Path(local) / __app_name__ / "Quarantine"
+        return Path(local) / __app_id__ / "Quarantine"
     return data_dir() / "quarantine"
 
 

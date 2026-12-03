@@ -8,8 +8,8 @@ import os
 import shutil
 import stat
 import threading
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from typing import Callable, Iterator
 
 from app.core.safety import ResolvedRule, SafetyPolicy
 from app.core.scanner import Throttle

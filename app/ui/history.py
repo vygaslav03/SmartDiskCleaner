@@ -16,10 +16,10 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.history import KIND_DUPLICATES, KIND_JUNK, KIND_LARGE, get_history, totals
-from app.utils.format_size import format_size, format_timestamp
-from app.utils.i18n import tr
 from app.ui.cleaner import cat_name
 from app.ui.widgets import StatCard, page_header
+from app.utils.format_size import format_size, format_timestamp
+from app.utils.i18n import tr
 
 KIND_KEYS = {KIND_JUNK: "hist.kind.junk", KIND_LARGE: "hist.kind.large", KIND_DUPLICATES: "hist.kind.duplicates"}
 

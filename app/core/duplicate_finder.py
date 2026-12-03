@@ -11,8 +11,8 @@ from __future__ import annotations
 import hashlib
 import os
 import threading
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Iterable
 
 from app.core.disk_analyzer import WalkStats, walk_files
 from app.core.safety import ResolvedRule, SafetyPolicy

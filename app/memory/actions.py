@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import threading
 import time
-from typing import Callable
+from collections.abc import Callable
 
 from app.memory import startup as startup_mod
 from app.memory import winapi
@@ -137,7 +137,9 @@ def trim_working_set(pid: int, create_time: float, journal: ActionJournal | None
         empty(pid)
         ok, msg = True, "trimmed"
     except (OSError, PermissionError) as exc:
-        ok, msg = False, str(exc)
+        # В журнал и интерфейс — код (переводится), подробности — в лог.
+        log.warning("Действие с памятью не выполнено: %s", exc)
+        ok, msg = False, "access_denied" if isinstance(exc, PermissionError) else "failed"
     time.sleep(0.2)
     after = _footprint(proc)
     return _record(journal, new_entry(ActionKind.TRIM, name, ok, msg, before=before, after=after))
@@ -156,7 +158,9 @@ def purge_standby(low_priority_only: bool, snapshot: Callable[[], SystemMemory],
         purge(low_priority_only)
         ok, msg = True, "low_priority" if low_priority_only else "all"
     except (OSError, PermissionError) as exc:
-        ok, msg = False, str(exc)
+        # В журнал и интерфейс — код (переводится), подробности — в лог.
+        log.warning("Действие с памятью не выполнено: %s", exc)
+        ok, msg = False, "access_denied" if isinstance(exc, PermissionError) else "failed"
     # «После» — новое измерение (не кэш монитора) и с паузой, чтобы счётчики обновились.
     time.sleep(1.0)
     a = snapshot()

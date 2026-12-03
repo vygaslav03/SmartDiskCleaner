@@ -10,8 +10,8 @@ import errno
 import os
 import stat
 import threading
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from typing import Callable, Iterable, Sequence
 
 from app.core import recycle_bin
 from app.core.categories import KIND_FILES, KIND_RECYCLE, KIND_SYSTEM

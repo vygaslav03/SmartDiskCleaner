@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
 from app.memory import analysis
 from app.memory.collector import ProcessCollector, SystemCollector, read_pagefile_config
 from app.memory.history import EventLog, ProcessHistory, SystemHistory
-from app.memory.models import PagefileConfig, Assessment, LeakSuspect, ProcessMemory, SpikeEvent, SystemMemory
+from app.memory.models import Assessment, LeakSuspect, PagefileConfig, ProcessMemory, SpikeEvent, SystemMemory
 from app.utils.logger import get_logger
 
 log = get_logger("memory.monitor")

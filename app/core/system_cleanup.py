@@ -23,8 +23,9 @@ import stat
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, Protocol
+from typing import Protocol
 
 from app.utils import winpaths
 from app.utils.logger import get_logger

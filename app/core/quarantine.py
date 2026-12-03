@@ -322,7 +322,7 @@ class QuarantineStore:
         из журнала: в неё попадают записи, чьи файлы действительно лежат в files/."""
         raw = None
         try:
-            with open(d / MANIFEST, "r", encoding="utf-8") as fh:
+            with open(d / MANIFEST, encoding="utf-8") as fh:
                 raw = json.load(fh)
         except (OSError, ValueError, UnicodeDecodeError):
             raw = None
@@ -382,7 +382,7 @@ class QuarantineStore:
         header: dict = {}
         out: list[QEntry] = []
         try:
-            with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            with open(path, encoding="utf-8", errors="replace") as fh:
                 for n, line in enumerate(fh):
                     try:
                         obj = json.loads(line)

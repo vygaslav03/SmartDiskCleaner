@@ -18,21 +18,29 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.core.categories import GROUP_ORDER, all_categories, category_by_id, KIND_FILES, KIND_RECYCLE, KIND_SYSTEM, PROCESSES
+from app.core.categories import (
+    GROUP_ORDER,
+    KIND_FILES,
+    KIND_RECYCLE,
+    KIND_SYSTEM,
+    PROCESSES,
+    all_categories,
+    category_by_id,
+)
+from app.core.cleaner import Cleaner, CleanReport
 from app.core.history import KIND_JUNK, get_history, make_entry
 from app.core.processes import running_apps
-from app.core.cleaner import CleanReport, Cleaner
 from app.core.safety import SafetyPolicy
 from app.core.scanner import JunkScanner
 from app.models.scan_result import CategoryResult, ScanResult
+from app.ui import theme
+from app.ui.widgets import Card, ConfirmDeleteDialog, FileListDialog, page_header
+from app.ui.workers import Task
 from app.utils.format_size import format_size
 from app.utils.i18n import tr
 from app.utils.logger import get_logger
 from app.utils.permissions import is_admin
 from app.utils.settings_store import Settings
-from app.ui import theme
-from app.ui.widgets import Card, ConfirmDeleteDialog, FileListDialog, page_header
-from app.ui.workers import Task
 
 log = get_logger("ui.cleaner")
 

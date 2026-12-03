@@ -7,7 +7,7 @@ import os
 import stat
 import threading
 import time
-from typing import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 
 from app.core import recycle_bin
 from app.core.categories import (

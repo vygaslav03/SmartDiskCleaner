@@ -15,7 +15,7 @@ import time
 from typing import Any
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QShowEvent, QHideEvent
+from PySide6.QtGui import QAction, QColor, QHideEvent, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QButtonGroup,
@@ -1177,7 +1177,8 @@ def _signed_size(v: float | None) -> str:
     return ("+" if v > 0 else "−") + format_size(abs(v), 1)
 
 
-RESULT_KEYS = {"closed", "still_running", "no_window", "terminated", "trimmed", "access_denied", "low_priority", "all"}
+RESULT_KEYS = {"closed", "still_running", "no_window", "terminated", "trimmed", "access_denied", "low_priority", "all",
+               "failed"}
 
 
 def _change_text(e: JournalEntry) -> str:

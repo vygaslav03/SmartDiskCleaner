@@ -18,12 +18,12 @@ from PySide6.QtWidgets import (
 
 from app.core.quarantine import QSession, RestoreReport, get_quarantine
 from app.models.file_item import FileItem
-from app.utils.format_size import format_size, format_timestamp
-from app.utils.i18n import tr
-from app.utils.settings_store import Settings
 from app.ui.cleaner import cat_name
 from app.ui.widgets import FileListDialog, StatCard, page_header
 from app.ui.workers import Task
+from app.utils.format_size import format_size, format_timestamp
+from app.utils.i18n import tr
+from app.utils.settings_store import Settings
 
 ROLE_SESSION = Qt.ItemDataRole.UserRole
 

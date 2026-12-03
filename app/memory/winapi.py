@@ -12,9 +12,9 @@ from __future__ import annotations
 
 import ctypes
 import sys
+from collections.abc import Iterator
 from ctypes import wintypes
 from dataclasses import dataclass
-from typing import Iterator
 
 from app.memory.models import PagefileInfo
 from app.utils.logger import get_logger
@@ -499,10 +499,10 @@ def empty_working_set(pid: int) -> bool:
     psapi.EmptyWorkingSet.restype = wintypes.BOOL
     handle = k32.OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
     if not handle:
-        raise PermissionError(f"OpenProcess({pid}): ошибка {ctypes.get_last_error()}")
+        raise PermissionError(f"OpenProcess({pid}): error {ctypes.get_last_error()}")
     try:
         if not psapi.EmptyWorkingSet(handle):
-            raise OSError(f"EmptyWorkingSet({pid}): ошибка {ctypes.get_last_error()}")
+            raise OSError(f"EmptyWorkingSet({pid}): error {ctypes.get_last_error()}")
         return True
     finally:
         k32.CloseHandle(handle)
@@ -548,9 +548,9 @@ def _enable_privilege(name: str) -> bool:
 def purge_standby_list(low_priority_only: bool) -> None:
     """Сброс standby-списка (нужны права администратора). Кэш придётся читать с диска заново."""
     if not IS_WINDOWS:
-        raise OSError("Только Windows")
+        raise OSError("Windows only")
     if not _enable_privilege("SeProfileSingleProcessPrivilege"):
-        raise PermissionError("Нет привилегии SeProfileSingleProcessPrivilege (нужны права администратора)")
+        raise PermissionError("SeProfileSingleProcessPrivilege is not held (administrator rights required)")
     ntdll = _dll("ntdll")
     ntdll.NtSetSystemInformation.argtypes = [wintypes.ULONG, ctypes.c_void_p, wintypes.ULONG]
     ntdll.NtSetSystemInformation.restype = ctypes.c_long

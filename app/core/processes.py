@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from typing import Callable, Iterable
+from collections.abc import Callable, Iterable
 
 from app.core.categories import PROCESSES
 from app.utils.logger import get_logger
