@@ -4,19 +4,19 @@
 
 # Smart Disk Cleaner
 
-**A safe, fully offline disk cleaner for Windows 10/11 — built with Python 3.12 and PySide6.**
+**A safe, fully offline disk cleaner for Windows 10/11 — built with Python and PySide6.**
 
 It never deletes anything without your explicit confirmation, and every file passes a whitelist-based safety check before removal.
 
 [![CI](https://github.com/vygaslav03/SmartDiskCleaner/actions/workflows/ci.yml/badge.svg)](https://github.com/vygaslav03/SmartDiskCleaner/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/vygaslav03/SmartDiskCleaner?label=download)](https://github.com/vygaslav03/SmartDiskCleaner/releases/latest)
-![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white)
 ![PySide6](https://img.shields.io/badge/GUI-PySide6%20(Qt%206)-41CD52?logo=qt&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6?logo=windows&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-257%20unit%20%2B%20GUI%20self--test-brightgreen)
+![Tests](https://img.shields.io/badge/tests-277%20unit%20%2B%20GUI%20self--test-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-[**Download .exe**](https://github.com/vygaslav03/SmartDiskCleaner/releases/latest) ·
+[**Download**](https://github.com/vygaslav03/SmartDiskCleaner/releases/latest) ·
 [Features](#features) ·
 [Safety model](#safety-model) ·
 [Build from source](#build-from-source) ·
@@ -89,10 +89,17 @@ flowchart LR
 
 ## Download
 
-Get `DiskCleaner.exe` from the [latest release](https://github.com/vygaslav03/SmartDiskCleaner/releases/latest) — a single portable file, no Python required.
-Settings, logs, history and the quarantine are stored in `%LOCALAPPDATA%\DiskCleaner`. For a portable setup, put an empty `portable.txt` next to the exe — then settings, logs and history are kept next to it.
+From the [latest release](https://github.com/vygaslav03/SmartDiskCleaner/releases/latest) (no Python required):
 
-> Windows SmartScreen may warn about an unsigned app from a new publisher: click *More info → Run anyway*, or build it yourself from source.
+| File | What it is |
+|---|---|
+| `SmartDiskCleaner-<version>-setup.exe` | Installer. Installs for the current user without admin rights (or for all users), adds a Start-menu shortcut and an uninstaller. On uninstall it asks whether to delete your data and quarantine too. |
+| `SmartDiskCleaner-<version>-portable.zip` | Portable folder: unzip anywhere and run `SmartDiskCleaner.exe`. Settings, logs and history stay next to it (`portable.txt`). |
+| `SHA256SUMS.txt` | Checksums — compare with `Get-FileHash <file>` in PowerShell. |
+
+Settings, logs, history and the quarantine are stored in `%LOCALAPPDATA%\SmartDiskCleaner` (data of versions before 1.2 in `%LOCALAPPDATA%\DiskCleaner` is moved there automatically). On first start the interface language follows Windows (Russian, Ukrainian, otherwise English).
+
+> The app is not code-signed yet, so Windows SmartScreen may warn about an unknown publisher: click *More info → Run anyway*, check the checksum, or build it yourself from source.
 
 ## Build from source
 
@@ -103,19 +110,24 @@ python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt -r requirements-dev.txt
 
-python run.py            &:: run the app
-python -m pytest         &:: unit tests
-selftest.bat            &:: GUI self-test (read-only) -> selftest\report.txt + screenshots
-build.bat                &:: tests + PyInstaller -> dist\DiskCleaner.exe
+python run.py                     &:: run the app
+python -m pytest                  &:: unit tests
+python -m ruff check app tests    &:: lint
+selftest.bat                      &:: GUI self-test (read-only) -> selftest\report.txt + screenshots
+build.bat                         &:: tests + build -> dist\SmartDiskCleaner\, portable zip,
+                                  &::   installer (if Inno Setup 6 is installed), SHA256SUMS.txt
+```
+
+Releasing: bump `__version__` in `app/__init__.py` (the only place the version lives), update `CHANGELOG.md`, then push a tag `v<version>` — CI checks that the tag matches the version, builds the installer and the portable zip and publishes them.
 ```
 
 ## Testing
 
 | Layer | What it covers |
 |---|---|
-| **Unit tests** — `tests/`, 257 | safety policy, path traversal, symlink/junction escapes, files changed after scan, scanner rules, cleaner, duplicates, analyzer, Windows tools (mocked), history, Winapp2 import, quarantine, treemap layout, NTFS MFT parser (synthetic disk images), memory analysis (synthetic series), startup flags & undo, action guards, monitor |
+| **Unit tests** — `tests/`, 277 | safety policy, path traversal, symlink/junction escapes, files changed after scan, scanner rules, cleaner, duplicates, analyzer, Windows tools (mocked), history, Winapp2 import, quarantine, treemap layout, NTFS MFT parser (synthetic disk images), memory analysis (synthetic series), startup flags & undo, action guards, monitor |
 | **GUI self-test** — `--selftest` | opens every page in both themes, runs real **read-only** scans, checks UI invariants, saves screenshots; all delete functions are blocked |
-| **CI** — GitHub Actions, `windows-latest` | unit tests → GUI self-test (offscreen) → build `DiskCleaner.exe` → artifacts; a `v*` tag publishes a release |
+| **CI** — GitHub Actions, `windows-latest` | ruff → unit tests on Python 3.11 and 3.12 with coverage → GUI self-test (offscreen) → build program, installer and portable zip → self-test of the built program; a `v*` tag checks the version and publishes a release |
 
 Destructive tests run only inside temporary folders — never on real system directories.
 
@@ -131,7 +143,9 @@ app/
              duplicates · history · quarantine · settings · treemap · widgets · workers · theme
              memory · memory_widgets
   models/    file_item · scan_result
-  utils/     winpaths · permissions · settings_store · i18n · logger · paths
+  utils/     winpaths · win_dirlist · permissions · settings_store · single_instance · i18n · logger · paths
+installer/   Inno Setup script
+tools/       build_release.py (program, installer, portable zip, checksums)
 tests/       unit tests
 .github/     CI workflow
 ```
@@ -142,7 +156,7 @@ tests/       unit tests
 - **Exact sources:** `GlobalMemoryStatusEx`, `GetPerformanceInfo`, PDH counters via English names (`PdhAddEnglishCounterW`, works on localized Windows), `NtQuerySystemInformation` for page files, psutil for processes.
 - **Actions** (manual mode only, each confirmed and logged with before/after): close a program gracefully (`WM_CLOSE`, it can ask to save), force terminate (double confirmation), trim one process's working set, disable a startup entry the same way Task Manager does (**undoable**), purge the low-priority standby list (admin, only offered when free memory is near zero). System/critical processes, other users' processes and reused PIDs are refused.
 - **Never:** registry tweaks, page-file changes (advice only), disabling services, Defender or Windows Update, automatic cleaning.
-- `DiskCleaner.exe --memory-report` writes `memory_report.txt` with all readings, consistency checks and the cost of data collection — use it to compare with Task Manager / RAMMap.
+- `SmartDiskCleaner.exe --memory-report` writes `memory_report.txt` with all readings, consistency checks and the cost of data collection — use it to compare with Task Manager / RAMMap.
 
 ## Known limitations
 

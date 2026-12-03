@@ -203,6 +203,13 @@ class DuplicatesPage(QWidget):
             self.settings.duplicate_folders = list(roots)
             save_settings(self.settings)
         policy = SafetyPolicy.for_user_files(self.settings.allow_program_files, self.settings.exclusions)
+        # Защищённые папки (AppData, Windows, исключения) не обыскиваются — говорим об этом,
+        # а не показываем молча «0 дубликатов».
+        blocked = [r for r in roots if policy.validate_rule_root(r)]
+        if blocked:
+            QMessageBox.warning(self, tr("dup.title"), tr("dup.roots_protected", folders="\n".join(blocked)))
+            if len(blocked) == len(roots):
+                return
         finder = DuplicateFinder(policy)
         self.tree.clear()
         self._checked.clear()

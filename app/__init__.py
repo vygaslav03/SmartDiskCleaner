@@ -6,4 +6,4 @@ __app_name__ = "Smart Disk Cleaner"
 __app_id__ = "SmartDiskCleaner"
 # Так программа называлась до 1.2.0 — данные из старой папки переносятся.
 LEGACY_APP_ID = "DiskCleaner"
-__version__ = "1.1.0"
+__version__ = "1.2.0"

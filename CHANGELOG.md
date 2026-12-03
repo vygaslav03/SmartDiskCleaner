@@ -1,6 +1,22 @@
 # Changelog
 
-## [Unreleased]
+## [1.2.0] — release date is set when the v1.2.0 tag is pushed
+
+### Changed — name, distribution and release
+- **One name: Smart Disk Cleaner.** The program file is `SmartDiskCleaner.exe`; data lives in `%LOCALAPPDATA%\SmartDiskCleaner`. The old `%LOCALAPPDATA%\DiskCleaner` folder (settings, history, logs, quarantine) is moved there automatically on first start.
+- **Installer and portable zip instead of a single exe.** Releases contain an Inno Setup installer (per-user without admin rights or for all users, Start-menu shortcut, uninstaller that asks whether to delete data and quarantine), a portable zip (`portable.txt` marker) and `SHA256SUMS.txt`. The program is built as a folder: faster start (nothing is unpacked to `%TEMP%`) and fewer antivirus false positives. The exe carries version information.
+- **Version in one place** (`app/__init__.py`); CI refuses to publish a release whose tag does not match it. Release builds use pinned dependency versions (`requirements-build.txt`).
+- **CI:** ruff, tests on Python 3.11 and 3.12 with coverage, fonts for offscreen screenshots, self-test of the built program, write permission only for the release job. Removed `update_github.bat` / `publish_to_github.bat` (they force-moved the published v1.0.0 tag).
+- Python 3.11+ is supported (was declared 3.12+).
+
+### Changed — interface
+- **Language follows Windows on first start** (Russian, Ukrainian, otherwise English); missing translations fall back to English, not Russian; 16 untranslated strings added; a test keeps the three languages in sync. Error texts from memory actions are translated.
+- Changing the language offers to restart right away; the "system" theme follows Windows light/dark changes live.
+- "Refresh" on the dashboard re-reads the drive list (a USB drive plugged in later appears); the minimum window size fits small screens (1366×768 at 125 %).
+- Duplicates warn about folders that are protected and won't be searched (before: silently "0 duplicates").
+- Elevating with another administrator's password now warns that temp files and browser caches of *that* account will be cleaned.
+- Error dialogs show the full path of the log; a burst of errors no longer opens a stream of dialogs; a start-up failure of the packaged program is shown instead of a silent exit; errors in background threads are logged.
+- The GUI self-test no longer fails when the program is installed under `%LOCALAPPDATA%\Programs`.
 
 ### Fixed — data safety
 - **Junction redirect on long paths.** For paths longer than 260 characters the "path goes through a link/junction" check silently passed, so a parent folder swapped for a junction after the scan could make the cleaner delete a file outside the cleaned folder. Path resolution now fails closed, and every delete or quarantine move is done on one open file handle whose real path is checked first (`app/core/fileops.py`), so swapping folders after the check has no effect.

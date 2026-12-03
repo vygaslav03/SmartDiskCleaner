@@ -32,6 +32,7 @@ from app.utils.settings_store import Settings, save_settings
 
 class SettingsPage(QWidget):
     settings_changed = Signal(object)  # Settings
+    restart_requested = Signal()
 
     def __init__(self, settings: Settings, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -347,7 +348,13 @@ class SettingsPage(QWidget):
         # Общий объект настроек используется всеми страницами — обновляем его на месте.
         vars(self.settings).update(vars(new))
         self.settings_changed.emit(self.settings)
-        msg = tr("set.saved")
         if new.language != old_language:
-            msg += "\n" + tr("set.restart_language")
-        QMessageBox.information(self, tr("set.title"), msg)
+            answer = QMessageBox.question(
+                self, tr("set.title"), tr("set.saved") + "\n" + tr("set.restart_language_now"),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.Yes,
+            )
+            if answer == QMessageBox.StandardButton.Yes:
+                self.restart_requested.emit()
+            return
+        QMessageBox.information(self, tr("set.title"), tr("set.saved"))

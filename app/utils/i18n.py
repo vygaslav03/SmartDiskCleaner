@@ -331,7 +331,7 @@ RU: dict[str, str] = {
     # errors
     "error.title": "Ошибка",
     "error.task_failed": "Операция завершилась с ошибкой: {error}",
-    "error.unexpected": "Непредвиденная ошибка: {error}\nПодробности записаны в logs/app.log.",
+    "error.unexpected": "Непредвиденная ошибка: {error}\nПодробности записаны в журнал:\n{log}",
     # groups
     "group.windows": "Windows",
     "group.temp": "Временные файлы",
@@ -414,9 +414,28 @@ RU: dict[str, str] = {
     "reason.os_error": "Ошибка файловой системы",
     "reason.trash_unavailable": "Корзина недоступна",
     "reason.recycle_failed": "Не удалось очистить корзину",
+    "set.restart_language_now": "Язык меняется после перезапуска. Перезапустить сейчас?",
+    "admin.other_user": "Права администратора получены под другой учётной записью ({current}), а программу запускал(а) {origin}.\n\nОчистка временных файлов и кэшей браузеров будет выполняться в профиле {current}, а не {origin}. Чтобы чистить свой профиль, запускайте программу от администратора, войдя в Windows как {origin}.",
+    "dup.roots_protected": "Эти папки защищены (системные, AppData или исключения) и не будут обысканы:\n{folders}",
 }
 
 UK: dict[str, str] = {
+    "cat.brave": "Brave",
+    "cat.chrome": "Google Chrome",
+    "cat.crash_dumps.desc": "CrashDumps, Minidump, MEMORY.DMP, LiveKernelReports",
+    "cat.discord": "Discord",
+    "cat.discord.desc": "Cache, Code Cache, GPUCache",
+    "cat.edge": "Microsoft Edge",
+    "cat.firefox": "Mozilla Firefox",
+    "cat.opera": "Opera / Opera GX",
+    "cat.spotify": "Spotify",
+    "cat.steam": "Steam",
+    "cat.telegram": "Telegram Desktop",
+    "cat.user_temp.desc": "%TEMP% і %LOCALAPPDATA%\\Temp",
+    "cat.vscode": "Visual Studio Code",
+    "cat.vscode.desc": "Cache, CachedData, GPUCache, CachedExtensionVSIXs",
+    "cat.wer_reports.desc": "Windows Error Reporting: ReportArchive, ReportQueue",
+    "cat.win_temp.desc": "C:\\Windows\\Temp",
     "nav.quarantine": "Карантин",
     "q.title": "Карантин",
     "q.subtitle_on": "Очищене сміття зберігається тут {days} дн. — його можна відновити. Потім воно видаляється автоматично.",
@@ -728,7 +747,7 @@ UK: dict[str, str] = {
     "admin.busy": "Дочекайтеся завершення поточної операції.",
     "error.title": "Помилка",
     "error.task_failed": "Операція завершилася з помилкою: {error}",
-    "error.unexpected": "Непередбачена помилка: {error}\nПодробиці записано в logs/app.log.",
+    "error.unexpected": "Непередбачена помилка: {error}\nПодробиці записано в журнал:\n{log}",
     "group.windows": "Windows",
     "group.temp": "Тимчасові файли",
     "group.browsers": "Кеш браузерів",
@@ -791,9 +810,28 @@ UK: dict[str, str] = {
     "reason.os_error": "Помилка файлової системи",
     "reason.trash_unavailable": "Кошик недоступний",
     "reason.recycle_failed": "Не вдалося очистити кошик",
+    "set.restart_language_now": "Мова змінюється після перезапуску. Перезапустити зараз?",
+    "admin.other_user": "Права адміністратора отримано під іншим обліковим записом ({current}), а програму запускав(ла) {origin}.\n\nОчищення тимчасових файлів і кешів браузерів відбуватиметься в профілі {current}, а не {origin}. Щоб чистити свій профіль, запускайте програму від адміністратора, увійшовши у Windows як {origin}.",
+    "dup.roots_protected": "Ці теки захищені (системні, AppData або винятки) і не будуть обшукані:\n{folders}",
 }
 
 EN: dict[str, str] = {
+    "cat.brave": "Brave",
+    "cat.chrome": "Google Chrome",
+    "cat.crash_dumps.desc": "CrashDumps, Minidump, MEMORY.DMP, LiveKernelReports",
+    "cat.discord": "Discord",
+    "cat.discord.desc": "Cache, Code Cache, GPUCache",
+    "cat.edge": "Microsoft Edge",
+    "cat.firefox": "Mozilla Firefox",
+    "cat.opera": "Opera / Opera GX",
+    "cat.spotify": "Spotify",
+    "cat.steam": "Steam",
+    "cat.telegram": "Telegram Desktop",
+    "cat.user_temp.desc": "%TEMP% and %LOCALAPPDATA%\\Temp",
+    "cat.vscode": "Visual Studio Code",
+    "cat.vscode.desc": "Cache, CachedData, GPUCache, CachedExtensionVSIXs",
+    "cat.wer_reports.desc": "Windows Error Reporting: ReportArchive, ReportQueue",
+    "cat.win_temp.desc": "C:\\Windows\\Temp",
     "nav.quarantine": "Quarantine",
     "q.title": "Quarantine",
     "q.subtitle_on": "Cleaned junk is kept here for {days} days so you can restore it, then it is deleted automatically.",
@@ -1105,7 +1143,7 @@ EN: dict[str, str] = {
     "admin.busy": "Wait for the current operation to finish.",
     "error.title": "Error",
     "error.task_failed": "The operation failed: {error}",
-    "error.unexpected": "Unexpected error: {error}\nDetails were written to logs/app.log.",
+    "error.unexpected": "Unexpected error: {error}\nDetails were written to the log:\n{log}",
     "group.windows": "Windows",
     "group.temp": "Temporary Files",
     "group.browsers": "Browser Cache",
@@ -1168,6 +1206,9 @@ EN: dict[str, str] = {
     "reason.os_error": "File system error",
     "reason.trash_unavailable": "Recycle Bin unavailable",
     "reason.recycle_failed": "Could not empty the Recycle Bin",
+    "set.restart_language_now": "The language changes after a restart. Restart now?",
+    "admin.other_user": "Administrator rights were granted to another account ({current}), but the program was started by {origin}.\n\nTemp files and browser caches will be cleaned in the profile of {current}, not {origin}. To clean your own profile, run the program as administrator while signed in to Windows as {origin}.",
+    "dup.roots_protected": "These folders are protected (system, AppData or exclusions) and will not be searched:\n{folders}",
 }
 
 from app.utils import i18n_memory as _mem  # noqa: E402 - строки раздела «Память»
@@ -1181,7 +1222,21 @@ LANGS = {"ru": RU, "uk": UK, "en": EN}
 
 def set_language(code: str) -> None:
     global _current
-    _current = code if code in LANGS else "ru"
+    _current = code if code in LANGS else system_language()
+
+
+def system_language() -> str:
+    """Язык интерфейса Windows: ru / uk, для всех остальных — en."""
+    try:
+        import ctypes
+
+        lang = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF  # первичный язык
+    except (AttributeError, OSError):
+        import locale
+
+        code = (locale.getlocale()[0] or "").lower()
+        return "ru" if code.startswith("ru") else "uk" if code.startswith("uk") else "en"
+    return {0x19: "ru", 0x22: "uk"}.get(lang, "en")
 
 
 def current_language() -> str:
@@ -1189,10 +1244,9 @@ def current_language() -> str:
 
 
 def tr(key: str, **params) -> str:
-    """Перевод ключа. Недостающие строки берутся из русского, затем английского словаря."""
-    text = LANGS.get(_current, RU).get(key)
-    if text is None:
-        text = RU.get(key) if _current != "en" else EN.get(key)
+    """Перевод ключа. Недостающая строка берётся из английского словаря (а не из
+    русского: украинцу и англоязычному пользователю он не поможет), затем — ключ."""
+    text = LANGS.get(_current, EN).get(key)
     if text is None:
         text = EN.get(key) or RU.get(key) or key
     if params:

@@ -592,8 +592,18 @@ def _run_steps(app, out: Path, sandbox: Path, settings, theme, set_language) -> 
 
     _step("MFT vs walk", mft_vs_walk)
 
+    # Программа может стоять в %LOCALAPPDATA%\Programs (так ставит установщик) — эта
+    # папка защищена политикой для больших файлов и дубликатов, и поиск там честно
+    # ничего не найдёт. Тогда шаги пропускаются с объяснением, а не считаются ошибкой.
+    from app.core.safety import SafetyPolicy
+
+    sandbox_blocked = SafetyPolicy.for_user_files().validate_rule_root(str(sandbox))
+
     # --- большие файлы во временной папке
     def large():
+        if sandbox_blocked:
+            _log(f"     SKIP: песочница в защищённой папке ({sandbox_blocked}): {sandbox}")
+            return
         win.go_to(3)
         win.large.root_combo.insertItem(0, str(sandbox), str(sandbox))
         win.large.root_combo.setCurrentIndex(0)
@@ -612,6 +622,9 @@ def _run_steps(app, out: Path, sandbox: Path, settings, theme, set_language) -> 
 
     # --- дубликаты во временной папке
     def dups():
+        if sandbox_blocked:
+            _log(f"     SKIP: песочница в защищённой папке ({sandbox_blocked}): {sandbox}")
+            return
         win.go_to(4)
         win.duplicates.folders.clear()
         win.duplicates.folders.addItem(str(sandbox))

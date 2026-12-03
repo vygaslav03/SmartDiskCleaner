@@ -20,7 +20,8 @@ MEMORY_MODES = ("monitor", "recommend", "manual")
 
 @dataclass
 class Settings:
-    language: str = "ru"
+    # Пусто — язык Windows при первом запуске (ru / uk, иначе en).
+    language: str = ""
     theme: str = "system"
     # Не трогать временные файлы моложе N часов (их может использовать
     # работающий установщик или программа).
@@ -49,7 +50,9 @@ class Settings:
 
     def validate(self) -> "Settings":
         if self.language not in LANGUAGES:
-            self.language = "ru"
+            from app.utils.i18n import system_language
+
+            self.language = system_language()
         if self.theme not in THEMES:
             self.theme = "system"
         if self.user_files_delete_mode not in DELETE_MODES:
