@@ -215,6 +215,16 @@ def is_reparse_or_link(st: os.stat_result) -> bool:
     return stat.S_ISLNK(st.st_mode) or bool(file_attributes(st) & FILE_ATTRIBUTE_REPARSE_POINT)
 
 
+# Тег reparse point с битом «суррогат имени» — это ссылка на другое место
+# (symlink, junction, точка монтирования). Прочие теги (OneDrive, WOF, дедупликация,
+# App Exec Link) — данные самого файла: по ним можно ходить и считать размер.
+REPARSE_TAG_NAME_SURROGATE = 0x20000000
+
+
+def is_name_surrogate(tag: int) -> bool:
+    return bool(tag & REPARSE_TAG_NAME_SURROGATE)
+
+
 def is_system_file(st: os.stat_result) -> bool:
     return bool(file_attributes(st) & FILE_ATTRIBUTE_SYSTEM)
 

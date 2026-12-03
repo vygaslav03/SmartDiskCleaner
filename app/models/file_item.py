@@ -23,6 +23,9 @@ class FileItem:
     display_name: str | None = None
     virtual: bool = False
     cloud_only: bool = False
+    # Число жёстких ссылок (имён) у файла. Удаление одного имени при links > 1
+    # места не освобождает: данные остаются доступны по другим именам.
+    links: int = 1
 
     @property
     def name(self) -> str:
@@ -47,4 +50,9 @@ class DuplicateGroup:
 
     @property
     def wasted_bytes(self) -> int:
-        return self.size * max(0, len(self.items) - 1)
+        """Сколько места реально освободится, если оставить одну копию.
+
+        Копия с другими жёсткими ссылками (вне группы) места не освобождает.
+        """
+        single = sum(1 for i in self.items if i.links <= 1)
+        return self.size * max(0, min(len(self.items) - 1, single))

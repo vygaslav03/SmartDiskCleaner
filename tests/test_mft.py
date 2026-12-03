@@ -201,3 +201,79 @@ class FallbackTests(unittest.TestCase):
             self.assertEqual((r.method, r.fallback_reason), ("walk", "not_admin"))
             r2 = SpaceAnalyzer().analyze(d)
             self.assertEqual((r2.method, r2.fallback_reason), ("walk", ""))
+
+
+TAG_CLOUD = 0x9000001A  # OneDrive (не суррогат имени)
+TAG_WOF = 0x80000017  # сжатие CompactOS / WOF
+TAG_SYMLINK = 0xA000000C
+
+
+class ReparseAndAllocTests(MftTestBase):
+    def image(self) -> Image:
+        from tests.ntfs_image import reparse
+
+        img = standard_volume(Image())
+        img.add(Record(24, [si(attrs=0x400), fn(5, "OneDrive"), reparse(TAG_CLOUD)], directory=True))
+        img.add(Record(25, [si(attrs=0x400), fn(24, "local.mp4"), reparse(TAG_CLOUD), data_nonres(40 * MB)]))
+        img.add(Record(26, [si(attrs=0x400 | 0x400000), fn(24, "online.mp4"), reparse(TAG_CLOUD),
+                            data_nonres(7 * MB)]))
+        img.add(Record(27, [si(attrs=0x400), fn(5, "app.dll"), reparse(TAG_WOF), data_nonres(9 * MB)]))
+        img.add(Record(28, [si(attrs=0x400), fn(5, "link"), reparse(TAG_SYMLINK)]))
+        img.add(Record(29, [si(), fn(5, "plain.bin"), data_nonres(1 * MB)]))
+        img.add(Record(30, [si(), fn(5, "tiny.txt"), data_resident(100)]))
+        return img
+
+    def test_onedrive_and_wof_counted_links_skipped(self):
+        r = self.analyze(self.image())
+        names = {c.name for c in r.root.children}
+        self.assertIn("OneDrive", names)  # папка-заполнитель OneDrive обходится
+        self.assertEqual(r.root.size, 40 * MB + 9 * MB + 1 * MB + 100)
+        self.assertEqual(r.cloud_only_files, 1)
+        self.assertEqual(r.skipped_links, 1)
+
+    def test_allocated_size(self):
+        r = self.analyze(self.image())
+        cluster = 4096
+
+        def rounded(n):
+            return (n + cluster - 1) // cluster * cluster
+
+        # резидентный tiny.txt лежит в самой записи MFT — места в кластерах не занимает
+        self.assertEqual(r.root.own_alloc, rounded(9 * MB) + rounded(1 * MB))
+        self.assertEqual(r.root.alloc, r.root.own_alloc + rounded(40 * MB))
+
+
+class MftIntegrityTests(MftTestBase):
+    def test_gap_between_mft_fragments_raises(self):
+        img = sample_image(split_mft_data=True)
+        data = bytearray(img.build())
+        # Запись-продолжение 15 (первый фрагмент: LCN 10, 4 записи на кластер):
+        # lowest VCN её сегмента $DATA сдвигаем на 1 — между фрагментами «дыра».
+        off = 10 * 4096 + 15 * 1024 + 0x38 + 0x10
+        vcn = int.from_bytes(data[off:off + 8], "little")
+        data[off:off + 8] = (vcn + 1).to_bytes(8, "little")
+        fd, path = tempfile.mkstemp(suffix=".img")
+        os.write(fd, bytes(data))
+        os.close(fd)
+        self.addCleanup(os.remove, path)
+        with self.assertRaises(MftError):
+            MftAnalyzer().analyze("X:\\", volume_path=path)
+
+    def test_too_many_torn_records_raises(self):
+        from unittest import mock
+
+        from app.core import mft_reader
+
+        img = sample_image()
+        data = bytearray(img.build())
+        rec27 = 40 * 4096 + (27 - 24) * 1024  # записи 24.. лежат во втором фрагменте (LCN 40)
+        data[rec27 + 510] ^= 0xFF  # «порванная» запись
+        fd, path = tempfile.mkstemp(suffix=".img")
+        os.write(fd, bytes(data))
+        os.close(fd)
+        self.addCleanup(os.remove, path)
+        r = MftAnalyzer().analyze("X:\\", volume_path=path)  # одна запись — терпимо
+        self.assertEqual(r.method, "mft")
+        with mock.patch.object(mft_reader, "MAX_BAD_RECORDS", 0), mock.patch.object(mft_reader, "MAX_BAD_SHARE", 0):
+            with self.assertRaises(MftError):
+                MftAnalyzer().analyze("X:\\", volume_path=path)

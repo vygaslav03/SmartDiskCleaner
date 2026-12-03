@@ -384,7 +384,8 @@ class Cleaner:
                 reason = self._remove(item.path)
             if reason is None:
                 report.deleted_files += 1
-                report.freed_bytes += item.size
+                if item.links <= 1:  # удаление одного из имён жёсткой ссылки места не освобождает
+                    report.freed_bytes += item.size
                 report.deleted_paths.add(item.path)
             elif reason == R_NOT_FOUND:
                 report.missing += 1

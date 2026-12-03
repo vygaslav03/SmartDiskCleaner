@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import shutil
+
 from PySide6.QtCore import QRect, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
@@ -12,8 +15,8 @@ from PySide6.QtWidgets import (
     QLabel,
     QMessageBox,
     QProgressBar,
-    QSplitter,
     QPushButton,
+    QSplitter,
     QStyle,
     QStyledItemDelegate,
     QStyleOptionViewItem,
@@ -24,14 +27,14 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.space_analyzer import DirNode, SpaceAnalyzer, SpaceResult
-from app.utils import winpaths
-from app.utils.format_size import format_size, format_timestamp
-from app.utils.i18n import tr
-from app.utils.settings_store import Settings
 from app.ui import theme
 from app.ui.treemap import TreemapWidget
 from app.ui.widgets import Card, open_in_explorer, page_header
 from app.ui.workers import Task
+from app.utils import winpaths
+from app.utils.format_size import format_size, format_timestamp
+from app.utils.i18n import tr
+from app.utils.settings_store import Settings
 
 ROLE_NODE = Qt.ItemDataRole.UserRole
 ROLE_PATH = Qt.ItemDataRole.UserRole + 1
@@ -282,6 +285,29 @@ class AnalyzerPage(QWidget):
                size=format_size(p.get("bytes", 0)), current=current)
         )
 
+    @staticmethod
+    def _accuracy_details(result: SpaceResult) -> str:
+        """Размер на диске, жёсткие ссылки и сверка с занятым местом на диске."""
+        root = result.root
+        out = ""
+        if root.alloc and abs(root.alloc - root.size) > 0.01 * max(root.size, 1):
+            out += "\n" + tr("an.on_disk", size=format_size(root.alloc))
+        if result.hardlink_files:
+            out += "\n" + tr("an.hardlinks", count=_num(result.hardlink_files),
+                              size=format_size(result.hardlink_bytes))
+        drive_root = os.path.splitdrive(root.path)[0]
+        if not result.cancelled and drive_root and root.path.rstrip("\\/") == drive_root:
+            try:
+                used = shutil.disk_usage(drive_root + "\\").used
+            except OSError:
+                used = 0
+            counted = root.alloc or root.size
+            rest = used - counted
+            if used and rest > 0.01 * used:
+                out += "\n" + tr("an.unaccounted", counted=format_size(counted), used=format_size(used),
+                                  rest=format_size(rest))
+        return out
+
     def _on_finished(self, result: SpaceResult) -> None:
         self._task = None
         self.progress.setVisible(False)
@@ -296,6 +322,7 @@ class AnalyzerPage(QWidget):
             details += "\n" + tr("an.errors", count=_num(result.errors))
         if result.cloud_only_files:
             details += "\n" + tr("an.cloud", count=result.cloud_only_files)
+        details += self._accuracy_details(result)
         self.details_label.setText(details)
         msg = tr("an.done")
         if result.cancelled:

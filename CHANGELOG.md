@@ -25,6 +25,14 @@
 - Startup entries of Squirrel apps (Discord, Slack, Teams classic) are matched to the real exe; undo of an HKLM change is disabled without admin rights and shows a translated reason; undo only writes to StartupApproved keys.
 - `--memory-report` prints even on a non-UTF-8 console; the analyzer progress bar no longer freezes after the fast MFT mode falls back to the folder walk; expired quarantine is purged in the background after the window opens.
 
+### Fixed — disk analyzer accuracy
+- **OneDrive, compressed and deduplicated files are counted.** Both modes skipped every file with a reparse point, not only links: OneDrive files and folders (even fully downloaded ones), WOF/CompactOS-compressed system files and Data Deduplication files were missing from the totals — in MFT mode together with whole OneDrive folders. Now only name-surrogate reparse points (symlinks, junctions, mount points) are skipped.
+- **Hard links are counted once in the folder walk too** (as in MFT mode): `C:\Windows` went from 38 GB to 28 GB here, the whole system drive from 166 GB to 152 GB. File ids come from reading the directory itself (`FileIdBothDirectoryInfo`), so the walk is as fast as before.
+- **Size on disk** (compression, sparse files, cluster size) is shown next to the logical size, and for a whole drive the summary says how much of the used space was counted and what the rest is.
+- **MFT mode fails loudly instead of showing an incomplete tree**: a non-resident attribute list, gaps between $MFT fragments, a short read or too many torn records now fall back to the folder walk. Building the tree can be cancelled.
+- MFT tables use about 2.5× less memory (≈80 MB instead of ≈200 MB per million records).
+- **Duplicates:** a copy that has other hard links is marked and not counted as freeable space; cancelling during full hashing keeps the groups already confirmed.
+
 ### Tests
 - Junction-based tests run without admin rights, so link/redirect protection is actually tested on Windows and in CI (+33 tests).
 
