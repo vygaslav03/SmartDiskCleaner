@@ -15,3 +15,6 @@ winapp2.ini
 # диагностический отчёт памяти
 memory_report.txt
 memory_actions.json
+
+# блокировка единственного экземпляра (запуск из исходников)
+app.lock
